@@ -198,3 +198,11 @@ test('init writes a shared rule once and never outside the project', () => {
   assert.throws(() => planInit(outside), /outside this project/);
   assert.throws(() => planInit(project({ 'AGENTS.md': '<!-- screentwin:start -->' })), /damaged/);
 });
+
+test('a phone page without a viewport tag is measured in the right place', async () => {
+  const { scan } = await import('../src/scan.js');
+  const dir = project({ 'page.html': '<!doctype html><body style="background:#faf8ff;font:600 17px sans-serif"><p><button style="background:#a78bfa;color:#fff;border:0;padding:16px;font:inherit">White</button><p><button style="background:#a78bfa;color:#1f1f23;border:0;padding:16px;font:inherit">Charcoal</button>' });
+  const r = await scan(pathToFileURL(join(dir, 'page.html')).href, { viewport: 'phone' });
+  assert.equal(r.contrast.measured, 2);
+  assert.deepEqual(r.contrast.failures.map((f) => [f.text, f.ratio]), [['White', 2.72]]);
+});

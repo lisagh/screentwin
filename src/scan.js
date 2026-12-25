@@ -42,7 +42,9 @@ export async function scan(url, { viewport = 'desktop', screenshot, maxScreens =
       const items = await page.evaluate(collectVisibleText);
       const shot = await page.screenshot();
       if (screenshot) writeFileSync(`${screenshot}-${i}.png`, shot);
-      confirmBackgrounds(items, PNG.sync.read(shot), VIEWPORTS[viewport].deviceScaleFactor ?? 1);
+      const png = PNG.sync.read(shot);
+      // A phone browser shrinks a page that has no viewport tag, so take the scale from the picture.
+      confirmBackgrounds(items, png, png.width / await page.evaluate(() => innerWidth));
       text.push(...items);
       const moved = await page.evaluate(() => { const y = scrollY; scrollBy(0, innerHeight * 0.85); return scrollY > y; });
       if (!moved) break;
