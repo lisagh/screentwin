@@ -37,6 +37,16 @@ Ask "does our login screen look the same on the web and on iPhone?", or run `/sc
 
 Differences you decide to keep go in `.screentwin.json` in your project. They are hidden only while the colours stay exactly the same.
 
+## Keep AI-written code consistent
+
+ScreenTwin can add a short rule to your project's `AGENTS.md` and `CLAUDE.md`, so that an AI assistant checks the screens after it changes a shared color:
+
+```bash
+node cli/screentwin.js init path/to/project --web https://example.com --android com.example.app
+```
+
+It shows the rule and the files first, and changes them only when you add `--write`. Running it again updates the same section. To undo it, delete the section between the two `screentwin` markers.
+
 ## Use it from the command line
 
 Needs Node 20 or later and Google Chrome.

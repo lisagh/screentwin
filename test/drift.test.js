@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, readdirSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
@@ -12,6 +12,7 @@ import { readColors } from '../src/pixels.js';
 import { compareColors, compareLabels, compareText, fontBase } from '../src/compare.js';
 import { scanImages } from '../src/image.js';
 import { scanSource } from '../src/source.js';
+import { planInit, writeInit } from '../src/init.js';
 import { scan, confirmBackgrounds } from '../src/scan.js';
 
 test('contrast matches known WCAG values', () => {
@@ -155,4 +156,45 @@ test('setup problems are explained in one line', async () => {
     assert.equal(run.status, 1);
     assert.match(run.stderr, /^The packages ScreenTwin needs are not installed\. Run "npm ci .*\n$/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+const project = (files = {}) => {
+  const dir = mkdtempSync(join(tmpdir(), 'screentwin-init-'));
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+  return dir;
+};
+
+test('init shows its plan and writes nothing until told to', () => {
+  const dir = project();
+  const plan = planInit(dir, { web: 'https://example.com' });
+  assert.deepEqual(plan.map((c) => [c.file, c.action]), [['AGENTS.md', 'create'], ['CLAUDE.md', 'create']]);
+  assert.deepEqual(readdirSync(dir), []);
+  writeInit(dir, plan);
+  assert.match(readFileSync(join(dir, 'AGENTS.md'), 'utf8'), /https:\/\/example\.com/);
+  assert.equal(readFileSync(join(dir, 'CLAUDE.md'), 'utf8'), '@AGENTS.md\n');
+});
+
+test('init keeps existing text and can be repeated and updated', () => {
+  const dir = project({ 'CLAUDE.md': '# Mine\n\nKeep $& this.\n' });
+  writeInit(dir, planInit(dir));
+  assert.equal(planInit(dir)[0].action, 'unchanged');
+  writeFileSync(join(dir, 'CLAUDE.md'), `${readFileSync(join(dir, 'CLAUDE.md'), 'utf8')}\nAfter.\n`);
+  writeInit(dir, planInit(dir, { android: 'com.example.app' }));
+  const text = readFileSync(join(dir, 'CLAUDE.md'), 'utf8');
+  assert.ok(text.startsWith('# Mine\n\nKeep $& this.\n\n<!-- screentwin:start -->'));
+  assert.ok(text.endsWith('<!-- screentwin:end -->\n\nAfter.\n'));
+  assert.equal(text.match(/screentwin:start/g).length, 1);
+  assert.match(text, /com\.example\.app/);
+});
+
+test('init writes a shared rule once and never outside the project', () => {
+  const both = project({ 'AGENTS.md': 'A\n', 'CLAUDE.md': '@AGENTS.md\n' });
+  assert.deepEqual(planInit(both).map((c) => c.file), ['AGENTS.md']);
+  const linked = project({ 'AGENTS.md': 'A\n' });
+  symlinkSync('AGENTS.md', join(linked, 'CLAUDE.md'));
+  assert.equal(planInit(linked).length, 1);
+  const outside = project();
+  symlinkSync(join(both, 'AGENTS.md'), join(outside, 'AGENTS.md'));
+  assert.throws(() => planInit(outside), /outside this project/);
+  assert.throws(() => planInit(project({ 'AGENTS.md': '<!-- screentwin:start -->' })), /damaged/);
 });

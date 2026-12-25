@@ -7,11 +7,12 @@ import { captureIos, scanImages } from '../src/image.js';
 import { capture } from '../src/capture.js';
 import { report } from '../src/report.js';
 import { scanSource } from '../src/source.js';
+import { planInit, writeInit, rule } from '../src/init.js';
 
 const args = process.argv.slice(2);
 const cmd = args.shift();
 const opts = {}; const pos = [];
-while (args.length) { const a = args.shift(); if (a === '--json') opts.json = true; else if (a.startsWith('--')) opts[a.slice(2)] = args.shift(); else pos.push(a); }
+while (args.length) { const a = args.shift(); if (a === '--json' || a === '--write') opts[a.slice(2)] = true; else if (a.startsWith('--')) opts[a.slice(2)] = args.shift(); else pos.push(a); }
 const pct = (n) => (n === null ? 'n/a' : `${Math.round(n * 100)}%`);
 
 if ((cmd === 'ios' || cmd === 'image') && pos.length) {
@@ -62,11 +63,21 @@ if ((cmd === 'ios' || cmd === 'image') && pos.length) {
   const pairs = pos.map((p) => { const i = p.indexOf('='); const [a, b] = p.slice(i + 1).split(','); return { name: p.slice(0, i), a: load(a), b: load(b) }; });
   writeFileSync(opts.out ?? 'report.html', report(pairs));
   console.log(`wrote ${opts.out ?? 'report.html'}`);
+} else if (cmd === 'init') {
+  const dir = pos[0] ?? '.';
+  const surfaces = { web: opts.web, android: opts.android, ios: opts.ios };
+  const changes = planInit(dir, surfaces);
+  if (opts.write) writeInit(dir, changes);
+  for (const c of changes) console.log(`${opts.write ? 'done' : 'would'}: ${c.action} ${c.file}`);
+  const names = changes.map((c) => c.file);
+  if (names.length === 1 && names[0] === 'AGENTS.md' && !existsSync(`${dir}/CLAUDE.md`)) console.log('note: there is no CLAUDE.md, so Claude Code may not read this rule');
+  if (names.length === 1 && names[0] === 'CLAUDE.md') console.log('note: Codex and some other assistants read AGENTS.md, not CLAUDE.md');
+  if (!opts.write) console.log(`\n${rule(surfaces)}\n\nNothing was written. Run again with --write to make the change.`);
 } else if (cmd === 'source' && pos[0]) {
   const found = scanSource(pos[0], { tokenFiles: (opts.tokens ?? '').split(',').filter(Boolean) });
   console.log(`${found.length} hard-coded colours outside token definitions`);
   for (const f of found.slice(0, 20)) console.log(`  ${f.file}:${f.line}  ${f.value}`);
 } else {
-  console.log('Usage:\n  screentwin scan <url> [--viewport desktop|phone] [--out file.json] [--screenshot prefix]\n  screentwin capture <prefix> [--app package] [--device id]   (reads the Android screen that is open now)\n  screentwin android <prefix> ... [--app package] [--density 420] [--out file.json]\n  screentwin ios <prefix> [--device id] [--out file.json]   (reads the iOS Simulator screen that is open now)\n  screentwin image <shot.png> ... [--scale 3] [--out file.json]   (any screenshot, such as one from a real iPhone; macOS only)\n  screentwin compare <a.json> <b.json> [--accepted .screentwin.json] [--json]\n  screentwin report <Name=a.json,b.json> ... [--out report.html]\n  screentwin source <dir> [--tokens file,file]');
+  console.log('Usage:\n  screentwin scan <url> [--viewport desktop|phone] [--out file.json] [--screenshot prefix]\n  screentwin capture <prefix> [--app package] [--device id]   (reads the Android screen that is open now)\n  screentwin android <prefix> ... [--app package] [--density 420] [--out file.json]\n  screentwin ios <prefix> [--device id] [--out file.json]   (reads the iOS Simulator screen that is open now)\n  screentwin image <shot.png> ... [--scale 3] [--out file.json]   (any screenshot, such as one from a real iPhone; macOS only)\n  screentwin compare <a.json> <b.json> [--accepted .screentwin.json] [--json]\n  screentwin report <Name=a.json,b.json> ... [--out report.html]\n  screentwin source <dir> [--tokens file,file]\n  screentwin init [project] [--web url] [--android package] [--ios app] [--write]   (adds a rule for AI assistants; shows it first, writes only with --write)');
   process.exitCode = 1;
 }

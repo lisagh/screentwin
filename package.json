@@ -1,6 +1,6 @@
 {
   "name": "screentwin",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "description": "Measures whether one product keeps the same visual language on the web, iOS and Android.",
   "type": "module",
