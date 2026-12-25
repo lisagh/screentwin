@@ -12,7 +12,7 @@ const READER = fileURLToPath(new URL('./read-text.swift', import.meta.url));
 // Any screenshot: a simulator, a real iPhone, or a design export. Text comes from recognition, so it can contain mistakes.
 export function scanImages(files, { platform = 'image', scale = 3, app, minConfidence = 0.5 } = {}) {
   if (process.platform !== 'darwin') throw new Error('Reading text from screenshots needs macOS.');
-  const dir = mkdtempSync(join(tmpdir(), 'cross-platform-checker-'));
+  const dir = mkdtempSync(join(tmpdir(), 'screentwin-'));
   const text = [];
   const profiles = new Set();
   try {

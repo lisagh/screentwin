@@ -7,7 +7,7 @@ description: Measure whether the same labels have the same colors on a product's
 
 The tool measures real rendered colors. Use its numbers. Do not judge colors by eye from a screenshot or by reading code alone.
 
-Run it with `node "${CLAUDE_PLUGIN_ROOT}/cli/cross-platform-checker.js"`, written as `cross-platform-checker` below. Run it with no arguments to see all options.
+Run it with `node "${CLAUDE_PLUGIN_ROOT}/cli/screentwin.js"`, written as `screentwin` below. Run it with no arguments to see all options.
 
 ## 1. Set up
 
@@ -26,20 +26,20 @@ Use a local or test address when there is one. Scanning only opens and scrolls p
 
 Website:
 
-    cross-platform-checker scan <url> --viewport phone --out <tmp>/web.json --screenshot <tmp>/web
+    screentwin scan <url> --viewport phone --out <tmp>/web.json --screenshot <tmp>/web
 
 Android, with the right screen already open on a device or emulator:
 
-    cross-platform-checker capture <tmp>/android --app <package>
-    cross-platform-checker android <tmp>/android --out <tmp>/android.json
+    screentwin capture <tmp>/android --app <package>
+    screentwin android <tmp>/android --out <tmp>/android.json
 
 iOS Simulator, with the right screen already open (macOS only):
 
-    cross-platform-checker ios <tmp>/ios --device <simulator id> --out <tmp>/ios.json
+    screentwin ios <tmp>/ios --device <simulator id> --out <tmp>/ios.json
 
 A screenshot the user took, for example on a real iPhone:
 
-    cross-platform-checker image <shot.png> --out <tmp>/ios.json
+    screentwin image <shot.png> --out <tmp>/ios.json
 
 If the screen blocks screenshots, stop there for that screen. Do not work around it.
 
@@ -49,7 +49,7 @@ Two web surfaces, such as a customer site and an admin site, can be compared wit
 
 ## 4. Compare
 
-    cross-platform-checker compare <tmp>/web.json <tmp>/android.json --accepted <project>/.cross-platform-checker.json
+    screentwin compare <tmp>/web.json <tmp>/android.json --accepted <project>/.screentwin.json
 
 Look at the screenshots to confirm that each DIFFERENT label is the same kind of element in the same state on both sides. The same word can be a heading on one side and a button on the other, or a selected tab on one side only. Drop those and say you dropped them.
 
@@ -59,7 +59,7 @@ If few labels match, say the result covers little. "No differences" then means "
 
 ## 5. Find the cause
 
-For each real difference, find where each side gets its color. `cross-platform-checker source <dir> --tokens <token files>` lists hard-coded colors that bypass tokens. Say whether the cause is a different token value, a different token, or a hard-coded value.
+For each real difference, find where each side gets its color. `screentwin source <dir> --tokens <token files>` lists hard-coded colors that bypass tokens. Say whether the cause is a different token value, a different token, or a hard-coded value.
 
 ## 6. Report, then ask
 
@@ -70,7 +70,7 @@ A difference is not automatically a bug. Platforms have their own conventions an
 ## 7. After the answer
 
 - **Not on purpose:** fix the shared token or replace the hard-coded value, not each screen. Then measure again and show the new result. If you cannot rebuild the app, say the fix is not yet verified.
-- **On purpose:** add it to `.cross-platform-checker.json` in the project, using the exact colors from `compare --json`:
+- **On purpose:** add it to `.screentwin.json` in the project, using the exact colors from `compare --json`:
 
       {"accepted": [{"text": "Log in", "reason": "Android uses the brand green", "a": {"fg": "#1cb0f6", "bg": "#ffffff"}, "b": {"fg": "#58cc02", "bg": "#ffffff"}}]}
 

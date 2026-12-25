@@ -1,40 +1,51 @@
-# Cross-Platform Checker
+# ScreenTwin
 
 Checks that your website and your iOS and Android apps still match: the same labels, in the same colors, with no broken text.
 
 Version 0.1 covers web pages at desktop and phone sizes, Android screens, iOS Simulator screens, screenshots and source code.
 
-## Use
+## Example
 
-Needs Node 20 or later and Google Chrome.
+The same button on a website and in an Android app:
 
-```bash
-npm install
-node cli/cross-platform-checker.js scan https://example.com --viewport desktop --out results/desktop.json
-node cli/cross-platform-checker.js scan https://example.com --viewport phone --out results/phone.json
-node cli/cross-platform-checker.js compare results/desktop.json results/phone.json
-node cli/cross-platform-checker.js report Example=results/desktop.json,results/phone.json --out results/report.html
-node cli/cross-platform-checker.js capture results/home --app com.example.app
-node cli/cross-platform-checker.js android results/home --out results/android.json
-node cli/cross-platform-checker.js ios results/iphone --out results/ios.json
-node cli/cross-platform-checker.js image real-iphone.png --out results/ios.json
-node cli/cross-platform-checker.js source ./src --tokens theme.js
+```text
+1 labels appear on both sides and could be measured: 1 different, 0 accepted, 0 the same
+  DIFFERENT "I ALREADY HAVE AN ACCOUNT"  #1cb0f6 on #ffffff  |  #58cc02 on #fffffd
 ```
+
+A difference is not always a mistake. ScreenTwin measures it, and you decide whether it is on purpose.
 
 ## Use it from Claude Code
 
 Install the plugin from your shell:
 
 ```bash
-claude plugin marketplace add lisagh/cross-platform-checker
-claude plugin install cross-platform-checker@lisagh-tools
+claude plugin marketplace add lisagh/screentwin
+claude plugin install screentwin@lisagh-tools
 ```
 
 Then start Claude Code in your own project.
 
-Ask "does our login screen look the same on the web and on iPhone?", or run `/cross-platform-checker:check`. Claude measures both sides, shows what differs, asks which differences are on purpose, and changes code only after you agree.
+Ask "does our login screen look the same on the web and on iPhone?", or run `/screentwin:check`. Claude measures both sides, shows what differs, asks which differences are on purpose, and changes code only after you agree.
 
-Differences you decide to keep go in `.cross-platform-checker.json` in your project. They are hidden only while the colours stay exactly the same.
+Differences you decide to keep go in `.screentwin.json` in your project. They are hidden only while the colours stay exactly the same.
+
+## Use it from the command line
+
+Needs Node 20 or later and Google Chrome.
+
+```bash
+npm install
+node cli/screentwin.js scan https://example.com --viewport desktop --out results/desktop.json
+node cli/screentwin.js scan https://example.com --viewport phone --out results/phone.json
+node cli/screentwin.js compare results/desktop.json results/phone.json
+node cli/screentwin.js report Example=results/desktop.json,results/phone.json --out results/report.html
+node cli/screentwin.js capture results/home --app com.example.app
+node cli/screentwin.js android results/home --out results/android.json
+node cli/screentwin.js ios results/iphone --out results/ios.json
+node cli/screentwin.js image real-iphone.png --out results/ios.json
+node cli/screentwin.js source ./src --tokens theme.js
+```
 
 ## What it checks
 

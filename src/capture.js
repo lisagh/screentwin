@@ -17,10 +17,10 @@ export function capture(prefix, { app, adb = findAdb(), device } = {}) {
   if (app && focus[2] !== app) throw new Error(`${focus[2]} is in front, not ${app}. Open the screen first.`);
   const block = windows.split(/\n\s*Window #\d+ /).find((b) => b.startsWith(`Window{${focus[1]}`)) ?? '';
   if (/\bfl=[^\n]*\bSECURE\b/.test(block)) throw new Error('This screen blocks screenshots, so it cannot be measured.');
-  run('shell', 'uiautomator', 'dump', '/sdcard/cross-platform-checker.xml');
-  const xml = run('exec-out', 'cat', '/sdcard/cross-platform-checker.xml');
+  run('shell', 'uiautomator', 'dump', '/sdcard/screentwin.xml');
+  const xml = run('exec-out', 'cat', '/sdcard/screentwin.xml');
   const png = run('exec-out', 'screencap', '-p');
-  run('shell', 'rm', '-f', '/sdcard/cross-platform-checker.xml');
+  run('shell', 'rm', '-f', '/sdcard/screentwin.xml');
   const density = +(run('shell', 'wm', 'density').toString().match(/\d+(?=\s*$)/)?.[0] ?? 420);
   const version = run('shell', 'dumpsys', 'package', focus[2]).toString().match(/versionName=(\S+)/)?.[1] ?? null;
   mkdirSync(dirname(prefix), { recursive: true });

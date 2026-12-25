@@ -4,7 +4,7 @@
   "owner": { "name": "Lisha Chen" },
   "plugins": [
     {
-      "name": "cross-platform-checker",
+      "name": "screentwin",
       "source": "./",
       "description": "Checks that your website and your iOS and Android apps still match."
     }

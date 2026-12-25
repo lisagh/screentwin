@@ -1,11 +1,11 @@
 {
-  "name": "cross-platform-checker",
+  "name": "screentwin",
   "version": "0.1.0",
   "private": true,
   "description": "Measures whether one product keeps the same visual language on the web, iOS and Android.",
   "type": "module",
   "bin": {
-    "cross-platform-checker": "cli/cross-platform-checker.js"
+    "screentwin": "cli/screentwin.js"
   },
   "scripts": {
     "test": "node --test test/*.test.js"
