@@ -1,0 +1,132 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import { contrast, parseHex, distance } from '../src/color.js';
+import { parseNodes } from '../src/android.js';
+import { readColors } from '../src/pixels.js';
+import { compareColors, compareLabels, compareText, fontBase } from '../src/compare.js';
+import { scanImages } from '../src/image.js';
+import { scanSource } from '../src/source.js';
+import { scan, confirmBackgrounds } from '../src/scan.js';
+
+test('contrast matches known WCAG values', () => {
+  assert.equal(contrast(parseHex('#000'), parseHex('#fff')), 21);
+  assert.equal(contrast(parseHex('#767676'), parseHex('#fff')).toFixed(2), '4.54');
+});
+
+test('colour distance matches reference Lab values', () => {
+  assert.ok(Math.abs(distance(parseHex('#000'), parseHex('#fff')) - 100) < 0.1);
+  assert.ok(distance(parseHex('#000'), parseHex('#010101')) < 1);
+  assert.ok(distance(parseHex('#1cb0f6'), parseHex('#58cc02')) > 50);
+});
+
+test('colour comparison ignores invisible differences and reports visible ones', () => {
+  assert.ok(distance(parseHex('#2f4b52'), parseHex('#304b52')) < 2);
+  const a = [{ value: '#111111', chars: 80 }, { value: '#ff0000', chars: 20 }];
+  const r = compareColors(a, [{ value: '#121212', chars: 50 }]);
+  assert.equal(r.onlyInA[0].value, '#ff0000');
+  assert.equal(r.score, 0.9);
+  assert.equal(compareColors(a, []).score, null);
+});
+
+test('source scan skips tokens and comments', () => {
+  const d = mkdtempSync(join(tmpdir(), 'drift-'));
+  writeFileSync(join(d, 'theme.js'), "export const red = '#ff0000';");
+  writeFileSync(join(d, 'a.css'), ':root { --ink: #111111; }\n#fade {\n color: #abcdef; /* #000000 */\n}');
+  writeFileSync(join(d, 'b.js'), "// #123456\nconst c = '#ff6b5b';");
+  const f = scanSource(d, { tokenFiles: ['theme.js'] });
+  assert.deepEqual(f.map((x) => x.value).sort(), ['#abcdef', '#ff6b5b']);
+});
+
+test('page scan', async () => {
+  const r = await scan(new URL('./fixtures/page.html', import.meta.url).href);
+  const by = (s) => r.text.find((t) => t.text === s);
+  assert.deepEqual(r.contrast.failures.map((f) => f.text).sort(), ['bad text', 'half black']);
+  assert.equal(by('gradient text').bg, null);
+  assert.deepEqual(by('on sibling').bg, [0, 0, 0, 1]);
+  assert.deepEqual(by('hover layer').bg, [255, 255, 255, 1]);
+  assert.equal(by('hidden'), undefined);
+  assert.equal(by('covered text'), undefined);
+  assert.equal(by('disabled').disabled, true);
+  assert.ok(by('oklch text').fg[0] < 60);
+  assert.equal(r.css.variable, 1);
+});
+
+test('font weight names do not count as a different font', () => {
+  assert.equal(fontBase('Poppins_500Medium'), fontBase('Poppins'));
+  assert.notEqual(fontBase('Inter'), fontBase('Poppins'));
+  assert.equal(fontBase('duolingo-sans'), 'duolingo-sans');
+});
+
+test('a background the screenshot contradicts is not measured', () => {
+  const png = { width: 4, height: 4, data: Buffer.alloc(64, 255) };
+  const items = [{ bg: [255, 255, 255, 1], view: [0, 0, 4, 4] }, { bg: [0, 0, 0, 1], view: [0, 0, 4, 4] }];
+  confirmBackgrounds(items, png, 1);
+  assert.ok(items[0].bg);
+  assert.equal(items[1].bg, null);
+});
+
+const image = (paint) => {
+  const png = { width: 40, height: 20, data: Buffer.alloc(3200, 255) };
+  for (let y = 0; y < 20; y++) for (let x = 0; x < 40; x++) { const c = paint(x, y); if (c) c.forEach((v, i) => { png.data[(y * 40 + x) * 4 + i] = v; }); }
+  return png;
+};
+
+test('android labels: flat backgrounds are read, busy ones are not', () => {
+  const box = { x: 0, y: 0, w: 40, h: 20 };
+  const flat = readColors(image((x) => (x % 5 === 0 ? [88, 204, 2] : x % 5 === 1 ? [171, 229, 128] : null)), box);
+  assert.deepEqual([flat.fg.slice(0, 3), flat.bg.slice(0, 3)], [[88, 204, 2], [255, 255, 255]]);
+  assert.equal(readColors(image((x, y) => [x * 6, y * 12, 90]), box), null);
+  assert.equal(readColors(image((x, y) => (x % 5 === 0 ? [0, 0, 0] : y > 15 ? [200, 30, 30] : null)), box), null);
+  const [n] = parseNodes('<node text="A &amp; B&#10;C" package="p" enabled="true" bounds="[1,2][31,42]" />');
+  assert.deepEqual([n.text, n.x, n.w, n.h], ['A & B C', 1, 30, 40]);
+});
+
+test('the same label in another colour is reported', () => {
+  const t = (text, fg) => ({ text, fg, bg: [255, 255, 255, 1] });
+  const r = compareLabels({ text: [t('Log in', [28, 176, 246, 1]), t('Help', [0, 0, 0, 1])] }, { text: [t('LOG IN', [88, 204, 2, 1]), t('Help', [1, 1, 1, 1])] });
+  assert.deepEqual(r.map((x) => x.differs), [true, false]);
+});
+
+test('labels: repeats match any version, numbers are ignored, accepted pairs expire when a colour changes', () => {
+  const t = (text, fg) => ({ text, fg, bg: [255, 255, 255, 1] });
+  const [blue, green, black] = [[28, 176, 246, 1], [88, 204, 2, 1], [0, 0, 0, 1]];
+  const repeated = compareLabels({ text: [t('Edit', blue), t('Edit', black), t('30', blue)] }, { text: [t('edit', black), t('30', green)] });
+  assert.deepEqual(repeated.map((x) => [x.text, x.differs]), [['Edit', false]]);
+  const white = '#ffffff';
+  const accepted = [{ text: 'Log in', reason: 'brand', a: { fg: '#1cb0f6', bg: white }, b: { fg: '#58cc02', bg: white } }];
+  assert.equal(compareLabels({ text: [t('Log in', blue)] }, { text: [t('Log in', green)] }, { accepted })[0].accepted, 'brand');
+  assert.equal(compareLabels({ text: [t('Log in', blue)] }, { text: [t('Log in', black)] }, { accepted })[0].accepted, undefined);
+});
+
+test('screenshots: recognised text gets the same colours CSS reports, also from a Display P3 file', { skip: process.platform !== 'darwin' && 'needs macOS' }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-drift-test-'));
+  const page = join(dir, 'p.html');
+  writeFileSync(page, '<meta name="viewport" content="width=device-width"><body style="margin:40px;background:#fff;font:600 22px Arial"><p style="color:#1cb0f6">Already have an account</p><p style="background:#58cc02;color:#fff;padding:12px">Get started now</p>');
+  const web = await scan(pathToFileURL(page).href, { viewport: 'phone', screenshot: join(dir, 's') });
+  const srgb = join(dir, 's-0.png');
+  const p3 = join(dir, 'p3.png');
+  execFileSync('sips', ['--matchTo', '/System/Library/ColorSync/Profiles/Display P3.icc', srgb, '--out', p3], { stdio: 'ignore' });
+  for (const file of [srgb, p3]) {
+    const r = scanImages([file], { scale: 2 });
+    assert.deepEqual(compareLabels(web, r).map((x) => x.differs), [false, false], r.profiles.join());
+  }
+});
+
+test('words on one side only and broken values are listed', () => {
+  const side = (...xs) => ({ text: xs.map((text) => ({ text })) });
+  const r = compareText(side('Sarah', '30', 'days with you', 'Help'), side('Hello, Sarah', 'NaN days with you'));
+  assert.deepEqual(r, { onlyInA: ['30', 'Help'], onlyInB: ['Hello, Sarah', 'NaN days with you'], broken: { a: [], b: ['NaN days with you'] } });
+});
+
+test('a slow page is measured after its content appears, and an empty page is an error', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-drift-test-'));
+  writeFileSync(join(dir, 'slow.html'), '<meta name="viewport" content="width=device-width"><body><script>setTimeout(() => { document.body.innerHTML = "<p>Loaded late</p>"; }, 6000)</script>');
+  assert.deepEqual((await scan(pathToFileURL(join(dir, 'slow.html')).href)).text.map((t) => t.text), ['Loaded late']);
+  writeFileSync(join(dir, 'empty.html'), '<body></body>');
+  await assert.rejects(scan(pathToFileURL(join(dir, 'empty.html')).href), /no readable text/);
+});

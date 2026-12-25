@@ -1,0 +1,11 @@
+<!doctype html><meta charset=utf-8><style>
+:root{--ink:#111}body{margin:0;background:#fff;color:var(--ink);font:16px Arial}p{margin:10px}
+.bad{color:#999}.big{font-size:24px;color:#8a8a8a}.img{background:linear-gradient(#000,#fff);color:#777}
+.dark{background:#000}.dark p{color:#fff}.half{background:rgba(0,0,0,.5);color:#fff;padding:4px}
+.scrim{position:relative;height:40px}.scrim i{position:absolute;inset:0;background:#000}.scrim b{position:absolute;color:#fff}
+.ok{color:oklch(0.3 0 0)}</style>
+<p>good text</p><p class=bad>bad text</p><p class=big>large text</p><p class=img>gradient text</p>
+<div class=dark><p>white on black</p></div><p class=half>half black</p><div class=scrim><i></i><b>on sibling</b></div>
+<p class=ok>oklch text</p><p style="display:none">hidden</p><button disabled style="color:#ccc;background:#fff">disabled</button>
+<div style="position:relative"><p>covered text</p><div style="position:absolute;inset:0;background:#fff"></div></div>
+<div style="position:relative;height:40px"><i style="position:absolute;inset:0;background:#ebebeb;opacity:0"></i><b style="position:absolute;color:#6c6c6c">hover layer</b></div>

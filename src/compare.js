@@ -1,0 +1,66 @@
+import { parseHex, distance, toHex } from './color.js';
+
+export const VISIBLE = 2.3;
+
+// Share of A's text (by characters) whose colour has a visually equal colour in B, and back.
+export function compareColors(a, b, threshold = VISIBLE) {
+  const near = (hex, list) => list.reduce((best, o) => {
+    const d = distance(parseHex(hex), parseHex(o.value));
+    return d < best.d ? { d, value: o.value } : best;
+  }, { d: Infinity });
+  const oneWay = (from, to) => {
+    const total = from.reduce((s, c) => s + c.chars, 0);
+    const missing = from.map((c) => ({ ...c, nearest: near(c.value, to) })).filter((c) => c.nearest.d > threshold);
+    return { share: total ? 1 - missing.reduce((s, c) => s + c.chars, 0) / total : null, missing };
+  };
+  const [ab, ba] = [oneWay(a, b), oneWay(b, a)];
+  return { score: ab.share === null || ba.share === null ? null : (ab.share + ba.share) / 2, onlyInA: ab.missing, onlyInB: ba.missing };
+}
+
+// Expo and similar tools name each weight as its own family, such as Poppins_500Medium.
+export const fontBase = (f = '') => f.replace(/[_-](\d{3})?(thin|extralight|light|regular|medium|semibold|bold|extrabold|black)?$/i, '').toLowerCase();
+
+export function compareScans(a, b) {
+  return {
+    text: compareColors(a.textColors, b.textColors),
+    surfaces: compareColors(a.surfaces, b.surfaces),
+    fonts: { a: a.fonts[0]?.value, b: b.fonts[0]?.value, same: fontBase(a.fonts[0]?.value) === fontBase(b.fonts[0]?.value) },
+  };
+}
+
+const key = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''); // text recognition loses some spaces
+const BROKEN = /\b(NaN|undefined|null|Infinity|Invalid Date)\b|\[object \w+\]/;
+
+// Words seen on one side only. Often harmless (scrolling, dates, recognition), but it also shows missing or broken text.
+export function compareText(a, b) {
+  const all = (scan) => [...new Map(scan.text.map((t) => [key(t.text), t.text])).entries()].filter(([k]) => k);
+  const only = (x, y) => { const joined = y.map(([k]) => k).join('|'); return x.filter(([k]) => !joined.includes(k)).map(([, text]) => text); };
+  const [ta, tb] = [all(a), all(b)];
+  const broken = (scan) => scan.text.filter((t) => BROKEN.test(t.text)).map((t) => t.text);
+  return { onlyInA: only(ta, tb), onlyInB: only(tb, ta), broken: { a: broken(a), b: broken(b) } };
+}
+
+// The strongest evidence: the same words, shown in visibly different colours.
+// A label shown several times matches if any of its versions looks the same on the other side.
+// `accepted` lists differences the team decided to keep. They count only while the colours stay the same.
+export function compareLabels(a, b, { threshold = VISIBLE, accepted = [] } = {}) {
+  const group = (scan) => {
+    const m = new Map();
+    for (const t of scan.text) {
+      const k = key(t.text);
+      if (!t.bg || !k || /^\d+$/.test(k)) continue; // bare numbers match by accident
+      m.set(k, [...(m.get(k) ?? []), t]);
+    }
+    return m;
+  };
+  const gap = (t, o) => Math.max(distance(t.fg, o.fg), distance(t.bg, o.bg));
+  const look = (t) => ({ fg: toHex(t.fg), bg: toHex(t.bg) });
+  const same = (x, y) => x.fg === y.fg && x.bg === y.bg;
+  const other = group(b);
+  return [...group(a)].filter(([k]) => other.has(k)).map(([k, ts]) => {
+    const [t, o] = ts.flatMap((x) => other.get(k).map((y) => [x, y])).sort((p, q) => gap(...p) - gap(...q))[0];
+    const r = { text: t.text, a: look(t), b: look(o), differs: gap(t, o) > threshold };
+    const note = r.differs && accepted.find((x) => key(x.text) === k && same(x.a, r.a) && same(x.b, r.b));
+    return note ? { ...r, accepted: note.reason || 'no reason given' } : r;
+  });
+}

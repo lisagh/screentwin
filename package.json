@@ -1,0 +1,25 @@
+{
+  "name": "ui-drift",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Measures whether one product keeps the same visual language on the web, iOS and Android.",
+  "type": "module",
+  "bin": {
+    "ui-drift": "cli/ui-drift.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "playwright-core": "^1.66.1",
+    "pngjs": "^7.0.0"
+  },
+  "devDependencies": {
+    "axe-core": "^4.14.1"
+  },
+  "license": "Apache-2.0",
+  "author": "Lisha Chen"
+}
