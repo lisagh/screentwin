@@ -23,11 +23,14 @@ node cli/cross-platform-checker.js source ./src --tokens theme.js
 
 ## Use it from Claude Code
 
-This folder is also a Claude Code plugin. Run `npm install` here once, then start Claude Code in your own project:
+Install the plugin from your shell:
 
 ```bash
-claude --plugin-dir /path/to/cross-platform-checker
+claude plugin marketplace add lisagh/cross-platform-checker
+claude plugin install cross-platform-checker@lisagh-tools
 ```
+
+Then start Claude Code in your own project.
 
 Ask "does our login screen look the same on the web and on iPhone?", or run `/cross-platform-checker:check`. Claude measures both sides, shows what differs, asks which differences are on purpose, and changes code only after you agree.
 

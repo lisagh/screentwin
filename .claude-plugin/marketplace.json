@@ -1,0 +1,11 @@
+{
+  "name": "lisagh-tools",
+  "owner": { "name": "Lisha Chen" },
+  "plugins": [
+    {
+      "name": "cross-platform-checker",
+      "source": "./",
+      "description": "Checks that your website and your iOS and Android apps still match."
+    }
+  ]
+}
