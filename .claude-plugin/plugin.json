@@ -1,9 +1,11 @@
 {
-  "name": "ui-drift",
+  "name": "cross-platform-checker",
+  "displayName": "Cross-Platform Checker",
   "version": "0.1.0",
   "description": "Compares the rendered colors of the same labels on your website and in your iOS and Android apps, then helps fix the differences that are not on purpose.",
   "author": {
     "name": "Lisha Chen"
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "repository": "https://github.com/lisagh/cross-platform-checker"
 }

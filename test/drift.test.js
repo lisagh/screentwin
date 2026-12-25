@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PNG } from 'pngjs';
 import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { contrast, parseHex, distance } from '../src/color.js';
-import { parseNodes } from '../src/android.js';
+import { parseNodes, scanAndroid } from '../src/android.js';
 import { readColors } from '../src/pixels.js';
 import { compareColors, compareLabels, compareText, fontBase } from '../src/compare.js';
 import { scanImages } from '../src/image.js';
@@ -104,7 +105,7 @@ test('labels: repeats match any version, numbers are ignored, accepted pairs exp
 });
 
 test('screenshots: recognised text gets the same colours CSS reports, also from a Display P3 file', { skip: process.platform !== 'darwin' && 'needs macOS' }, async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ui-drift-test-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cross-platform-checker-test-'));
   const page = join(dir, 'p.html');
   writeFileSync(page, '<meta name="viewport" content="width=device-width"><body style="margin:40px;background:#fff;font:600 22px Arial"><p style="color:#1cb0f6">Already have an account</p><p style="background:#58cc02;color:#fff;padding:12px">Get started now</p>');
   const web = await scan(pathToFileURL(page).href, { viewport: 'phone', screenshot: join(dir, 's') });
@@ -124,9 +125,20 @@ test('words on one side only and broken values are listed', () => {
 });
 
 test('a slow page is measured after its content appears, and an empty page is an error', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ui-drift-test-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cross-platform-checker-test-'));
   writeFileSync(join(dir, 'slow.html'), '<meta name="viewport" content="width=device-width"><body><script>setTimeout(() => { document.body.innerHTML = "<p>Loaded late</p>"; }, 6000)</script>');
   assert.deepEqual((await scan(pathToFileURL(join(dir, 'slow.html')).href)).text.map((t) => t.text), ['Loaded late']);
   writeFileSync(join(dir, 'empty.html'), '<body></body>');
   await assert.rejects(scan(pathToFileURL(join(dir, 'empty.html')).href), /no readable text/);
+});
+
+test('android: text cut off by another view is not measured', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cross-platform-checker-test-'));
+  const png = new PNG({ width: 200, height: 100 });
+  png.data.fill(255);
+  for (let y = 0; y < 100; y++) for (let x = 0; x < 200; x += 5) png.data.fill(90, (y * 200 + x) * 4, (y * 200 + x) * 4 + 3);
+  writeFileSync(join(dir, 's.png'), PNG.sync.write(png));
+  const node = (text, y, y2) => `<node text="${text}" package="p" enabled="true" bounds="[0,${y}][200,${y2}]" />`;
+  writeFileSync(join(dir, 's.xml'), node('Whole', 0, 40) + node('Cut', 50, 63));
+  assert.deepEqual(scanAndroid([join(dir, 's')], { density: 420 }).text.map((t) => [t.text, !!t.bg]), [['Whole', true], ['Cut', false]]);
 });

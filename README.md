@@ -1,6 +1,6 @@
-# ui-drift
+# Cross-Platform Checker
 
-Checks whether one product keeps the same visual language on different platforms.
+Checks that your website and your iOS and Android apps still match: the same labels, in the same colors, with no broken text.
 
 Version 0.1 covers web pages at desktop and phone sizes, Android screens, iOS Simulator screens, screenshots and source code.
 
@@ -10,15 +10,15 @@ Needs Node 20 or later and Google Chrome.
 
 ```bash
 npm install
-node cli/ui-drift.js scan https://example.com --viewport desktop --out results/desktop.json
-node cli/ui-drift.js scan https://example.com --viewport phone --out results/phone.json
-node cli/ui-drift.js compare results/desktop.json results/phone.json
-node cli/ui-drift.js report Example=results/desktop.json,results/phone.json --out results/report.html
-node cli/ui-drift.js capture results/home --app com.example.app
-node cli/ui-drift.js android results/home --out results/android.json
-node cli/ui-drift.js ios results/iphone --out results/ios.json
-node cli/ui-drift.js image real-iphone.png --out results/ios.json
-node cli/ui-drift.js source ./src --tokens theme.js
+node cli/cross-platform-checker.js scan https://example.com --viewport desktop --out results/desktop.json
+node cli/cross-platform-checker.js scan https://example.com --viewport phone --out results/phone.json
+node cli/cross-platform-checker.js compare results/desktop.json results/phone.json
+node cli/cross-platform-checker.js report Example=results/desktop.json,results/phone.json --out results/report.html
+node cli/cross-platform-checker.js capture results/home --app com.example.app
+node cli/cross-platform-checker.js android results/home --out results/android.json
+node cli/cross-platform-checker.js ios results/iphone --out results/ios.json
+node cli/cross-platform-checker.js image real-iphone.png --out results/ios.json
+node cli/cross-platform-checker.js source ./src --tokens theme.js
 ```
 
 ## Use it from Claude Code
@@ -26,12 +26,12 @@ node cli/ui-drift.js source ./src --tokens theme.js
 This folder is also a Claude Code plugin. Run `npm install` here once, then start Claude Code in your own project:
 
 ```bash
-claude --plugin-dir /path/to/ui-drift
+claude --plugin-dir /path/to/cross-platform-checker
 ```
 
-Ask "does our login screen look the same on the web and on iPhone?", or run `/ui-drift:check`. Claude measures both sides, shows what differs, asks which differences are on purpose, and changes code only after you agree.
+Ask "does our login screen look the same on the web and on iPhone?", or run `/cross-platform-checker:check`. Claude measures both sides, shows what differs, asks which differences are on purpose, and changes code only after you agree.
 
-Differences you decide to keep go in `.ui-drift.json` in your project. They are hidden only while the colours stay exactly the same.
+Differences you decide to keep go in `.cross-platform-checker.json` in your project. They are hidden only while the colours stay exactly the same.
 
 ## What it checks
 
@@ -40,6 +40,15 @@ Differences you decide to keep go in `.ui-drift.json` in your project. They are 
 | Contrast | Text against its background, WCAG 2 AA (4.5:1, or 3:1 for large text) |
 | Consistency | Share of text and background colours that have a visually equal match on the other side |
 | Hard-coded colours | Colour values in source code outside token files and CSS custom properties |
+
+## What it runs and what it touches
+
+- Opens the website you name in your installed Google Chrome, without your profile or sign-ins, scrolls it and takes screenshots.
+- Android: runs `adb` to take a screenshot and read the text on the open screen. It writes one temporary file to the device and deletes it.
+- iOS: runs `xcrun simctl` to take a Simulator screenshot, and `swift` to read its text on your Mac.
+- It never taps, types, signs in or submits forms on the pages and apps it checks.
+- Results stay in the folder you choose. The tool has no server, account, analytics or upload. When you use it through Claude, Claude reads the results and may look at the screenshots.
+- It uses two packages from npm, pinned in `package-lock.json`: `playwright-core` to control Chrome and `pngjs` to read images.
 
 ## Limits
 
