@@ -2,7 +2,7 @@
 
 Checks that your website and your iOS and Android apps still match: the same labels, in the same colors, with no broken text.
 
-Version 0.1 covers web pages at desktop and phone sizes, Android screens, iOS Simulator screens, screenshots and source code.
+It covers web pages at desktop and phone sizes, Android screens, iOS Simulator screens, screenshots and source code.
 
 ## Example
 
@@ -14,6 +14,34 @@ The same button on a website and in an Android app:
 ```
 
 A difference is not always a mistake. ScreenTwin measures it, and you decide whether it is on purpose.
+
+## Quick start
+
+Needs Node 20 or later and Google Chrome.
+
+```bash
+npx screentwin scan https://example.com --viewport desktop --out desktop.json
+npx screentwin scan https://example.com --viewport phone --out phone.json
+npx screentwin compare desktop.json phone.json
+```
+
+## When to use it
+
+- A button or text color is different on iOS, Android and the web, and you want to know where.
+- Design tokens or themes may be out of sync between platforms.
+- You changed a shared color and want to check every platform still matches.
+
+It is not a pixel-by-pixel screenshot diff. It finds the same label on both sides and compares the text and background colors that were really drawn, so the two screens can have different sizes and layouts.
+
+## Keep AI-written code consistent
+
+ScreenTwin can add a short rule to your project's `AGENTS.md` and `CLAUDE.md`, so that an AI assistant checks the screens after it changes a shared color:
+
+```bash
+npx screentwin init path/to/project --web https://example.com --android com.example.app
+```
+
+It shows the rule and the files first, and changes them only when you add `--write`. Running it again updates the same section. To undo it, delete the section between the two `screentwin` markers.
 
 ## Use it from Claude Code or Codex
 
@@ -31,37 +59,26 @@ codex plugin marketplace add lisagh/screentwin
 codex plugin add screentwin@lisagh-tools
 ```
 
-Then start either one in your own project. Codex does not install the two npm packages, so on first use it asks to run `npm ci` in the plugin folder.
+Then start either one in your own project. The first check fetches the `screentwin` package from npm, and the assistant asks you before it does.
 
 Ask "does our login screen look the same on the web and on iPhone?", or run `/screentwin:check` in Claude Code. The assistant measures both sides, shows what differs, asks which differences are on purpose, and changes code only after you agree.
 
 Differences you decide to keep go in `.screentwin.json` in your project. They are hidden only while the colours stay exactly the same.
-
-## Keep AI-written code consistent
-
-ScreenTwin can add a short rule to your project's `AGENTS.md` and `CLAUDE.md`, so that an AI assistant checks the screens after it changes a shared color:
-
-```bash
-node cli/screentwin.js init path/to/project --web https://example.com --android com.example.app
-```
-
-It shows the rule and the files first, and changes them only when you add `--write`. Running it again updates the same section. To undo it, delete the section between the two `screentwin` markers.
 
 ## Use it from the command line
 
 Needs Node 20 or later and Google Chrome.
 
 ```bash
-npm install
-node cli/screentwin.js scan https://example.com --viewport desktop --out results/desktop.json
-node cli/screentwin.js scan https://example.com --viewport phone --out results/phone.json
-node cli/screentwin.js compare results/desktop.json results/phone.json
-node cli/screentwin.js report Example=results/desktop.json,results/phone.json --out results/report.html
-node cli/screentwin.js capture results/home --app com.example.app
-node cli/screentwin.js android results/home --out results/android.json
-node cli/screentwin.js ios results/iphone --out results/ios.json
-node cli/screentwin.js image real-iphone.png --out results/ios.json
-node cli/screentwin.js source ./src --tokens theme.js
+npx screentwin scan https://example.com --viewport desktop --out results/desktop.json
+npx screentwin scan https://example.com --viewport phone --out results/phone.json
+npx screentwin compare results/desktop.json results/phone.json
+npx screentwin report Example=results/desktop.json,results/phone.json --out results/report.html
+npx screentwin capture results/home --app com.example.app
+npx screentwin android results/home --out results/android.json
+npx screentwin ios results/iphone --out results/ios.json
+npx screentwin image real-iphone.png --out results/ios.json
+npx screentwin source ./src --tokens theme.js
 ```
 
 ## What it checks

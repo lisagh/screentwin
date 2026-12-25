@@ -5,7 +5,7 @@
   "plugins": [
     {
       "name": "screentwin",
-      "source": "./",
+      "source": "./plugins/screentwin",
       "description": "Checks that your website and your iOS and Android apps still match."
     }
   ]

@@ -8,7 +8,7 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 export function explain(error) {
   const message = String(error?.message ?? error);
   if (error?.code === 'ERR_MODULE_NOT_FOUND' && /'(playwright-core|pngjs)'/.test(message)) {
-    return `The packages ScreenTwin needs are not installed. Run "npm ci --omit=dev --ignore-scripts" in ${root}`;
+    return `The packages ScreenTwin needs are not installed. Run "npm install --omit=dev --ignore-scripts" in ${root}`;
   }
   if (/browserType\.launch/.test(message)) {
     if (/is not found/.test(message)) return 'Google Chrome was not found. Install it and try again.';

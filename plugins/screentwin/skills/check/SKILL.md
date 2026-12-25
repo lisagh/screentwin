@@ -1,20 +1,20 @@
 ---
 name: check
-description: Measure whether the same labels have the same colors on a product's website and in its iOS and Android apps (or on two web surfaces), and fix unintended differences. Use when the user asks if UI matches across platforms, after changing shared colors, themes or design tokens that ship on more than one platform, to find hard-coded colors that bypass tokens, or to set up this check as a rule in a project. Not for layout or copy.
+description: Measure whether the same labels have the same colors on a product's website and in its iOS and Android apps (or on two web surfaces), and fix unintended differences. Use when a button or text color is different on iOS, Android and web, when design tokens or themes are out of sync between platforms, when the user asks if UI matches across platforms, after changing shared colors or tokens, to find hard-coded colors that bypass tokens, or to set up this check as a rule in a project. Not for layout, spacing or copy.
 ---
 
 # Check for visual drift between platforms
 
 The tool measures real rendered colors. Use its numbers. Do not judge colors by eye from a screenshot or by reading code alone.
 
-The plugin folder is two levels above the folder that holds this file. Work out its absolute path from the path of this file. Run the tool with `node "<plugin folder>/cli/screentwin.js"`, written as `screentwin` below. Run it with no arguments to see all options.
+Run the tool with `npx --yes --ignore-scripts screentwin@0.3.0`, written as `screentwin` below. Run it with no arguments to see all options.
 
 ## 1. Set up
 
 - It needs Node 20 or later and Google Chrome. If `node --version` is older, look for a newer installed version (for example under `~/.nvm/versions/node`) before asking the user to install one.
-- It needs two packages, `playwright-core` and `pngjs`, in `<plugin folder>/node_modules`. Some apps install them with the plugin and some do not. The tool says so if they are missing. Then tell the user and ask before you run `npm ci --omit=dev --ignore-scripts` in the plugin folder. It installs the exact versions in `package-lock.json` from npm.
+- The first run downloads the `screentwin` package and its two dependencies, `playwright-core` and `pngjs`, from npm. Tell the user and ask before that first run. If the project already has `screentwin` installed, use that copy with `npx screentwin`.
 - The tool starts Chrome, `adb`, `xcrun` or `swift`, and scans need the network. If your sandbox blocks one of these, ask the user to approve that command. Do not turn the sandbox off for other commands.
-- Put results in a new temporary folder, not in the user's project. Apart from installing those packages, do not add or change files in the plugin folder.
+- Put results in a new temporary folder, not in the user's project.
 - A website scan takes up to a minute. Run it in the foreground and wait. If a command fails, report its message; do not write your own scanner.
 
 ## 2. Pick matching screens

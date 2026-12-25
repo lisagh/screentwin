@@ -181,7 +181,7 @@ test('setup problems are explained in one line', async () => {
     for (const part of ['cli', 'src', 'package.json']) cpSync(new URL(`../${part}`, import.meta.url), join(dir, part), { recursive: true });
     const run = spawnSync(process.execPath, [join(dir, 'cli/screentwin.js'), 'scan', 'http://127.0.0.1:1/'], { encoding: 'utf8' });
     assert.equal(run.status, 1);
-    assert.match(run.stderr, /^The packages ScreenTwin needs are not installed\. Run "npm ci .*\n$/);
+    assert.match(run.stderr, /^The packages ScreenTwin needs are not installed\. Run "npm install .*\n$/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
