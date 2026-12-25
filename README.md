@@ -94,6 +94,12 @@ node cli/screentwin.js source ./src --tokens theme.js
 - A difference is not always a mistake. Platforms have their own conventions.
 - CSS on other domains cannot be read, so variable counts are incomplete on many sites.
 
+## Who's using ScreenTwin?
+
+ScreenTwin sends no data back, so the only way to know is to hear from you. If it helped you, [post in Show and tell](https://github.com/lisagh/screentwin/discussions/new?category=show-and-tell): your project or team, which screens you compare, and what it found. A link to the project helps, if it is public.
+
+Questions and ideas are welcome in [Discussions](https://github.com/lisagh/screentwin/discussions). For a wrong result, please [open an issue](https://github.com/lisagh/screentwin/issues).
+
 ## Test
 
 ```bash
