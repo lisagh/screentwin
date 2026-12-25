@@ -1,5 +1,6 @@
 {
   "name": "lisagh-tools",
+  "description": "Tools for checking that products look the same on every platform.",
   "owner": { "name": "Lisha Chen" },
   "plugins": [
     {
