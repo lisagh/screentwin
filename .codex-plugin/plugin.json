@@ -1,0 +1,29 @@
+{
+  "name": "screentwin",
+  "version": "0.1.1",
+  "description": "Compares the rendered colors of the same labels on your website and in your iOS and Android apps, then helps fix the differences that are not on purpose.",
+  "author": {
+    "name": "Lisha Chen",
+    "url": "https://github.com/lisagh"
+  },
+  "homepage": "https://github.com/lisagh/screentwin",
+  "repository": "https://github.com/lisagh/screentwin",
+  "license": "Apache-2.0",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "ScreenTwin",
+    "shortDescription": "Match colors across platforms",
+    "longDescription": "ScreenTwin measures whether the same labels have the same colors on your website and in your iOS and Android apps. It reads real rendered screens, lists what differs, helps find the cause in your code, and asks which differences are on purpose before anything is changed.\n\nIt runs on your own computer, so use it in Codex, not in ChatGPT on the web or on a phone. It needs Node 20 or later and Google Chrome. Android checks need adb. iOS checks need a Mac with Xcode. It does not check layout or spacing.",
+    "developerName": "Lisha Chen",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Measure rendered text and background colors",
+      "Compare web, iOS and Android screens",
+      "Find hard-coded colors in source code"
+    ],
+    "websiteURL": "https://github.com/lisagh/screentwin",
+    "defaultPrompt": [
+      "Does our login screen match on the web and in our Android app?"
+    ]
+  }
+}

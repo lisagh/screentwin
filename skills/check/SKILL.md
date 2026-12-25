@@ -7,13 +7,14 @@ description: Measure whether the same labels have the same colors on a product's
 
 The tool measures real rendered colors. Use its numbers. Do not judge colors by eye from a screenshot or by reading code alone.
 
-Run it with `node "${CLAUDE_PLUGIN_ROOT}/cli/screentwin.js"`, written as `screentwin` below. Run it with no arguments to see all options.
+The plugin folder is two levels above the folder that holds this file. Work out its absolute path from the path of this file. Run the tool with `node "<plugin folder>/cli/screentwin.js"`, written as `screentwin` below. Run it with no arguments to see all options.
 
 ## 1. Set up
 
 - It needs Node 20 or later and Google Chrome. If `node --version` is older, look for a newer installed version (for example under `~/.nvm/versions/node`) before asking the user to install one.
-- The plugin's packages are installed with the plugin. If one is missing, tell the user to reinstall the plugin, and stop.
-- Put results in a new temporary folder, not in the user's project. Do not add or change files in `${CLAUDE_PLUGIN_ROOT}`.
+- It needs two packages, `playwright-core` and `pngjs`, in `<plugin folder>/node_modules`. Some apps install them with the plugin and some do not. The tool says so if they are missing. Then tell the user and ask before you run `npm ci --omit=dev --ignore-scripts` in the plugin folder. It installs the exact versions in `package-lock.json` from npm.
+- The tool starts Chrome, `adb`, `xcrun` or `swift`, and scans need the network. If your sandbox blocks one of these, ask the user to approve that command. Do not turn the sandbox off for other commands.
+- Put results in a new temporary folder, not in the user's project. Apart from installing those packages, do not add or change files in the plugin folder.
 - A website scan takes up to a minute. Run it in the foreground and wait. If a command fails, report its message; do not write your own scanner.
 
 ## 2. Pick matching screens

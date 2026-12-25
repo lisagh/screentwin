@@ -142,3 +142,17 @@ test('android: text cut off by another view is not measured', () => {
   writeFileSync(join(dir, 's.xml'), node('Whole', 0, 40) + node('Cut', 50, 63));
   assert.deepEqual(scanAndroid([join(dir, 's')], { density: 420 }).text.map((t) => [t.text, !!t.bg]), [['Whole', true], ['Cut', false]]);
 });
+
+test('setup problems are explained in one line', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { cpSync, mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'screentwin-'));
+  try {
+    for (const part of ['cli', 'src', 'package.json']) cpSync(new URL(`../${part}`, import.meta.url), join(dir, part), { recursive: true });
+    const run = spawnSync(process.execPath, [join(dir, 'cli/screentwin.js'), 'scan', 'http://127.0.0.1:1/'], { encoding: 'utf8' });
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /^The packages ScreenTwin needs are not installed\. Run "npm ci .*\n$/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

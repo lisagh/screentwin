@@ -15,18 +15,25 @@ The same button on a website and in an Android app:
 
 A difference is not always a mistake. ScreenTwin measures it, and you decide whether it is on purpose.
 
-## Use it from Claude Code
+## Use it from Claude Code or Codex
 
-Install the plugin from your shell:
+Claude Code:
 
 ```bash
 claude plugin marketplace add lisagh/screentwin
 claude plugin install screentwin@lisagh-tools
 ```
 
-Then start Claude Code in your own project.
+Codex:
 
-Ask "does our login screen look the same on the web and on iPhone?", or run `/screentwin:check`. Claude measures both sides, shows what differs, asks which differences are on purpose, and changes code only after you agree.
+```bash
+codex plugin marketplace add lisagh/screentwin
+codex plugin add screentwin@lisagh-tools
+```
+
+Then start either one in your own project. Codex does not install the two npm packages, so on first use it asks to run `npm ci` in the plugin folder.
+
+Ask "does our login screen look the same on the web and on iPhone?", or run `/screentwin:check` in Claude Code. The assistant measures both sides, shows what differs, asks which differences are on purpose, and changes code only after you agree.
 
 Differences you decide to keep go in `.screentwin.json` in your project. They are hidden only while the colours stay exactly the same.
 
@@ -61,7 +68,7 @@ node cli/screentwin.js source ./src --tokens theme.js
 - Android: runs `adb` to take a screenshot and read the text on the open screen. It writes one temporary file to the device and deletes it.
 - iOS: runs `xcrun simctl` to take a Simulator screenshot, and `swift` to read its text on your Mac.
 - It never taps, types, signs in or submits forms on the pages and apps it checks.
-- Results stay in the folder you choose. The tool has no server, account, analytics or upload. When you use it through Claude, Claude reads the results and may look at the screenshots.
+- Results stay in the folder you choose. The tool has no server, account, analytics or upload. When you use it through Claude Code or Codex, that assistant reads the results and may look at the screenshots.
 - It uses two packages from npm, pinned in `package-lock.json`: `playwright-core` to control Chrome and `pngjs` to read images.
 
 ## Limits
