@@ -144,6 +144,33 @@ test('android: text cut off by another view is not measured', () => {
   assert.deepEqual(scanAndroid([join(dir, 's')], { density: 420 }).text.map((t) => [t.text, !!t.bg]), [['Whole', true], ['Cut', false]]);
 });
 
+test('android: words that Flutter puts in descriptions are measured, icons with a description are not', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'screentwin-test-'));
+  const png = new PNG({ width: 400, height: 300 });
+  const fill = (x, y, w, h, c) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) png.data.set([...c, 255], (j * 400 + i) * 4); };
+  const letters = (x, y, n, c) => { for (let i = 0; i < n; i++) { fill(x + i * 14, y, 3, 20, c); fill(x + i * 14, y, 10, 3, c); } };
+  fill(0, 0, 400, 300, [255, 255, 255]);
+  letters(20, 20, 7, [102, 102, 102]); // plain text
+  for (let j = 0; j < 80; j++) { // a filled button with round ends, on a white page
+    const cut = Math.round(40 - Math.sqrt(1600 - (j - 39.5) ** 2));
+    fill(20 + cut, 80 + j, 360 - 2 * cut, 1, [8, 194, 37]);
+  }
+  letters(150, 110, 8, [0, 0, 0]);
+  fill(30, 200, 24, 4, [0, 0, 0]); fill(30, 190, 4, 24, [0, 0, 0]); // an icon
+  writeFileSync(join(dir, 's.png'), PNG.sync.write(png));
+  const node = (text, desc, [x, y, x2, y2], cls = 'android.view.View') => `<node text="${text}" class="${cls}" package="p" content-desc="${desc}" enabled="true" bounds="[${x},${y}][${x2},${y2}]" />`;
+  const flutter = node('', 'Sign up', [10, 10, 130, 50]) + node('', 'Continue', [20, 80, 380, 160], 'android.widget.Button') + node('', 'Back', [10, 175, 80, 230], 'android.widget.Button')
+    + node('', 'Title&#10;Details', [10, 10, 130, 50]) + node('typed', '', [10, 240, 130, 280], 'android.widget.EditText');
+  const read = (xml) => { writeFileSync(join(dir, 's.xml'), xml); return scanAndroid([join(dir, 's')], { density: 160 }).text; };
+  const got = Object.fromEntries(read(flutter).map((t) => [t.text, t.bg ? [t.fg.slice(0, 3), t.bg.slice(0, 3)] : t.uncertain]));
+  assert.deepEqual(got['Sign up'], [[102, 102, 102], [255, 255, 255]]);
+  assert.deepEqual(got.Continue, [[0, 0, 0], [8, 194, 37]]);
+  assert.equal(got.Back, 'may be an icon, not text');
+  assert.equal(got['Title Details'], 'several texts in one element');
+  // One ordinary label means the app fills in `text`, so descriptions are left alone as before.
+  assert.deepEqual(read(flutter + node('Native', '', [10, 10, 130, 50])).map((t) => t.text), ['typed', 'Native']);
+});
+
 test('setup problems are explained in one line', async () => {
   const { spawnSync } = await import('node:child_process');
   const { cpSync, mkdtempSync, rmSync } = await import('node:fs');

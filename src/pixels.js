@@ -30,3 +30,36 @@ export function readColors(png, { x, y, w, h }) {
   }).length;
   return explained / px.length > 0.97 ? { fg, bg } : null;
 }
+
+const pixel = (png, i, j) => { const k = (j * png.width + i) * 4; return [png.data[k], png.data[k + 1], png.data[k + 2], 1]; };
+
+// A box around a filled button includes the page behind its rounded corners. Cut the ends off so
+// that the page colour is not taken for the text colour. Null if nothing is left, as with a round button.
+export function labelBox(png, { x, y, w, h }) {
+  const [l, t, r, b] = [Math.max(0, x), Math.max(0, y), Math.min(png.width, x + w), Math.min(png.height, y + h)];
+  if (r - l < 5 || b - t < 5) return null;
+  const inside = pixel(png, (l + r) >> 1, t + 2);
+  const rounded = [[l, t], [r - 1, t], [l, b - 1], [r - 1, b - 1]].some(([i, j]) => distance(pixel(png, i, j), inside) > 3);
+  const cut = rounded ? Math.round((b - t) / 2) : 0;
+  return r - l - 2 * cut > 4 ? { x: l + cut, y: t, w: r - l - 2 * cut, h: b - t } : null;
+}
+
+// Height of one line of letters, or null if the shape is too narrow or too wide to be `chars` letters.
+// This separates words from an icon that only has a description.
+export function textLineHeight(png, { x, y, w, h }, { fg, bg }, chars) {
+  const half = distance(fg, bg) / 2;
+  const lines = [];
+  let line = null;
+  for (let j = y; j < y + h; j++) {
+    let [first, last] = [Infinity, -1];
+    for (let i = x; i < x + w; i++) if (distance(pixel(png, i, j), bg) > half) { first = Math.min(first, i); last = i; }
+    if (last < 0) { line = null; continue; }
+    if (!line) lines.push(line = { first, last, rows: 0 });
+    line.first = Math.min(line.first, first); line.last = Math.max(line.last, last); line.rows++;
+  }
+  if (!lines.length) return null;
+  const tall = Math.max(...lines.map((l) => l.rows));
+  const letters = lines.filter((l) => l.rows > tall * 0.4); // leaves out dots, accents and underlines
+  const perLetter = letters.reduce((s, l) => s + l.last - l.first + 1, 0) / tall / chars;
+  return perLetter > 0.35 && perLetter < 1.8 ? tall : null;
+}
