@@ -2,7 +2,7 @@
 
 Checks that your website and your iOS and Android apps still match: the same labels, in the same colors, with no broken text.
 
-Version 0.1 covers web pages at desktop and phone sizes, Android screens, iOS Simulator screens, screenshots and source code.
+Version 0.2.0 covers web pages at desktop and phone sizes, Android screens, iOS Simulator screens, screenshots and source code.
 
 ## Example
 
