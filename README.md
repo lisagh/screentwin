@@ -2,6 +2,10 @@
 
 Checks that your website and your iOS and Android apps still match: the same labels, in the same colors, with no broken text.
 
+![ScreenTwin compares a login page on desktop and phone. The "Log in" button is blue (#1a4fa0) on desktop but still green (#1f6f43) on phone, so the check fails.](docs/result.png)
+
+This is a real result: a pull request changed the brand color, but one phone style still had the old one. [See the pull request that fails on purpose](https://github.com/lisagh/screentwin-example/pull/1), or [add the check to your own project](#check-web-pages-on-every-pull-request).
+
 Version 0.3.0 covers web pages at desktop and phone sizes, Android screens, iOS Simulator screens, screenshots and source code.
 
 ## Example
