@@ -24,6 +24,10 @@
     "websiteURL": "https://github.com/lisagh/screentwin",
     "defaultPrompt": [
       "Does our login screen match on the web and in our Android app?"
-    ]
-  }
+    ],
+    "logo": "./assets/icon.png",
+    "composerIcon": "./assets/icon.png",
+    "supportURL": "https://github.com/lisagh/screentwin/issues"
+  },
+  "requires_local_executor": true
 }
