@@ -3,14 +3,17 @@ import { compareLabels, compareText } from './compare.js';
 export const RULES = ['differences', 'broken-text', 'contrast'];
 
 // One page per line: "Login: https://example.com/login" compares its desktop and phone sizes.
-// A second address on the line compares the two sites instead.
+// A second address on the line compares the two sites instead. "android" or "ios" compares the page with
+// the first screen of the app, and "android:myapp://login" with the screen that link opens.
 export function parsePages(input) {
   const lines = input.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
   if (!lines.length) throw new Error('No pages to check. Add a line such as "Login: https://example.com/login".');
   return lines.map((line) => {
-    const m = line.match(/^(?:(.+?)\s*:\s+)?(https?:\/\/\S+)(?:\s+(https?:\/\/\S+))?$/);
+    const m = line.match(/^(?:(.+?)\s*:\s+)?(https?:\/\/\S+)(?:\s+(?:(https?:\/\/\S+)|(android|ios)(?::([a-z][\w+.-]*:\S+))?))?$/i);
     if (!m) throw new Error(`Cannot read this line: "${line}". Write it as "Login: https://example.com/login".`);
-    return { name: m[1] ?? m[2], urls: m[3] ? [m[2], m[3]] : [m[2]] };
+    const app = m[4] && { platform: m[4].toLowerCase(), link: m[5] };
+    if (app?.platform === 'ios' && /^https?:/i.test(app.link)) throw new Error(`"${line}" opens a web address on iOS, which would open Safari. Use the app's own scheme, such as ios:myapp://login.`);
+    return { name: m[1] ?? m[2], urls: m[3] ? [m[2], m[3]] : [m[2]], ...(app && { app }) };
   });
 }
 
@@ -23,7 +26,8 @@ export function parseRules(input = 'differences,broken-text') {
 }
 
 // The two scans a page needs.
-export function sides({ urls }, viewport = 'desktop') {
+export function sides({ urls, app }, viewport = app ? 'phone' : 'desktop') {
+  if (app) return [{ label: 'web', url: urls[0], viewport }, { label: app.platform === 'ios' ? 'iOS' : 'Android', app }];
   return urls.length === 2
     ? urls.map((url, i) => ({ label: i ? 'second site' : 'first site', url, viewport }))
     : ['desktop', 'phone'].map((v) => ({ label: v, url: urls[0], viewport: v }));
@@ -40,7 +44,7 @@ export function judge(a, b, { accepted = [], rules = parseRules() } = {}) {
     'broken-text': [...new Set([...words.a, ...words.b])],
     contrast: [...new Map([...a.contrast.failures, ...b.contrast.failures].map((f) => [`${f.text} ${f.fg} ${f.bg}`, f])).values()],
   };
-  const moved = [a, b].filter((s) => new URL(s.finalUrl).host !== new URL(s.url).host).map((s) => `${s.url} led to ${s.finalUrl}`);
+  const moved = [a, b].filter((s) => s.finalUrl && new URL(s.finalUrl).host !== new URL(s.url).host).map((s) => `${s.url} led to ${s.finalUrl}`);
   return { compared: labels.length, accepted: labels.filter((l) => l.accepted).length, found, moved, failed: rules.some((r) => found[r].length) };
 }
 
