@@ -6,7 +6,13 @@ Ask, for example: "Does our login screen match on the web and in our Android app
 
 ## What it needs
 
-Node 20 or later and Google Chrome. Android checks need adb. iOS checks need a Mac with Xcode. The measuring tool is the `screentwin` package on npm, and the assistant asks before it is fetched the first time.
+Node 20 or later and Google Chrome. Android checks need adb. iOS checks need a Mac with Xcode.
+
+## What it runs and fetches
+
+- The measuring tool is the `screentwin` package from npm, version 0.3.0, run with `npx`. It brings two dependencies, `playwright-core` and `pngjs`. The assistant asks before fetching them the first time.
+- The tool opens the pages you name in Google Chrome. For apps it takes screenshots with `adb` or `xcrun simctl`, and reads text in iOS screenshots with a small Swift script on your Mac.
+- If you ask for it, `init` adds a short rule to `AGENTS.md` and `CLAUDE.md` after showing it to you.
 
 ## Your data
 

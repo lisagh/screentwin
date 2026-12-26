@@ -12,7 +12,7 @@ Run the tool with `npx --yes --ignore-scripts screentwin@0.3.0`, written as `scr
 ## 1. Set up
 
 - It needs Node 20 or later and Google Chrome. If `node --version` is older, look for a newer installed version (for example under `~/.nvm/versions/node`) before asking the user to install one.
-- The first run downloads the `screentwin` package and its two dependencies, `playwright-core` and `pngjs`, from npm. Tell the user and ask before that first run. If the project already has `screentwin` installed, use that copy with `npx screentwin`.
+- The first run downloads the `screentwin` package and its two dependencies, `playwright-core` and `pngjs`, from npm. Tell the user and ask before that first run.
 - The tool starts Chrome, `adb`, `xcrun` or `swift`, and scans need the network. If your sandbox blocks one of these, ask the user to approve that command. Do not turn the sandbox off for other commands.
 - Put results in a new temporary folder, not in the user's project.
 - A website scan takes up to a minute. Run it in the foreground and wait. If a command fails, report its message; do not write your own scanner.
