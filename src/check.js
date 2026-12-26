@@ -25,6 +25,14 @@ export function parseRules(input = 'differences,broken-text') {
   return rules;
 }
 
+// .screentwin.json: differences to keep, and labels to compare although their words differ.
+export function readSettings(text) {
+  const { accepted = [], pairs = [] } = JSON.parse(text);
+  const good = (p) => Array.isArray(p) && p.length === 2 && p.every((s) => typeof s === 'string' && /\p{L}/u.test(s));
+  if (!Array.isArray(pairs) || !pairs.every(good)) throw new Error('"pairs" must be a list of two labels each, such as [["Sign in with Google", "Continue with Google"]].');
+  return { accepted, pairs };
+}
+
 // The two scans a page needs.
 export function sides({ urls, app }, viewport = app ? 'phone' : 'desktop') {
   if (app) return [{ label: 'web', url: urls[0], viewport }, { label: app.platform === 'ios' ? 'iOS' : 'Android', app }];
@@ -34,9 +42,9 @@ export function sides({ urls, app }, viewport = app ? 'phone' : 'desktop') {
 }
 
 // A page that could not be checked is an error, so that an empty result never looks like a pass.
-export function judge(a, b, { accepted = [], rules = parseRules() } = {}) {
+export function judge(a, b, { accepted = [], pairs = [], rules = parseRules() } = {}) {
   for (const s of [a, b]) if (s.status >= 400) return { error: `${s.url} answered HTTP ${s.status}` };
-  const labels = compareLabels(a, b, { accepted });
+  const labels = compareLabels(a, b, { accepted, pairs });
   if (!labels.length) return { error: 'No label appears on both sides and could be measured, so nothing was compared' };
   const words = compareText(a, b).broken;
   const found = {
@@ -45,7 +53,7 @@ export function judge(a, b, { accepted = [], rules = parseRules() } = {}) {
     contrast: [...new Map([...a.contrast.failures, ...b.contrast.failures].map((f) => [`${f.text} ${f.fg} ${f.bg}`, f])).values()],
   };
   const moved = [a, b].filter((s) => s.finalUrl && new URL(s.finalUrl).host !== new URL(s.url).host).map((s) => `${s.url} led to ${s.finalUrl}`);
-  return { compared: labels.length, accepted: labels.filter((l) => l.accepted).length, found, moved, failed: rules.some((r) => found[r].length) };
+  return { compared: labels.length, pairs: labels.map((l) => l.pair).filter(Boolean), accepted: labels.filter((l) => l.accepted).length, found, moved, failed: rules.some((r) => found[r].length) };
 }
 
 // Page text is untrusted: show it as plain text in Markdown tables.
@@ -55,8 +63,12 @@ const LIMIT = 20;
 const table = (head, rows) => [`| ${head.join(' | ')} |`, `|${head.map(() => ' --- |').join('')}`,
   ...rows.slice(0, LIMIT).map((r) => `| ${r.join(' | ')} |`), ...(rows.length > LIMIT ? ['', `And ${rows.length - LIMIT} more.`] : []), ''];
 
-export function markdown(results, rules) {
-  const out = ['## ScreenTwin', ''];
+// A pair that was never found may have a typing mistake, so say so.
+export const unusedPairs = (pairs, results) => pairs.filter((p) => !results.some(({ result }) => result.pairs?.includes(p)));
+export const pairNote = ([a, b]) => `The pair "${a}" and "${b}" was not found on any page that was checked, so it was not compared.`;
+
+export function markdown(results, rules, { theme = 'light', pairs = [] } = {}) {
+  const out = [`## ScreenTwin${theme === 'dark' ? ', dark theme' : ''}`, ''];
   for (const { name, labels, result: r } of results) {
     if (r.error) { out.push(`### ${md(name)}: could not be checked`, '', md(r.error), ''); continue; }
     const { differences, contrast } = r.found;
@@ -74,6 +86,7 @@ export function markdown(results, rules) {
     if (broken.length) out.push(...table(['Broken text'], broken.map((t) => [md(t)])));
     if (contrast.length) out.push(...table(['Low contrast', 'Colors', 'Ratio', 'Needs'], contrast.map((f) => [md(f.text), look(f), `${f.ratio}:1`, `${f.need}:1`])));
   }
+  for (const p of unusedPairs(pairs, results)) out.push(md(pairNote(p)), '');
   out.push(`Fails on: ${rules.join(', ') || 'nothing except pages that could not be checked'}. A difference is not always a mistake. Checked by [ScreenTwin](https://github.com/lisagh/screentwin).`, '');
   return out.join('\n');
 }

@@ -46,12 +46,13 @@ jobs:
           pages: |
             First screen: http://localhost:8123/app.html android
             Link: http://localhost:8123/app.html android:fernway://login
-      - name: An app that drifts fails
+      - name: An app that drifts fails, in the dark theme
         id: drift
         continue-on-error: true
         uses: ./
         with:
           android-app: build/fernway.apk
+          theme: dark
           pages: 'Drift: http://localhost:8123/app.html android:fernway://drift'
       - name: Confirm that it failed for the right reason
         env:
@@ -59,6 +60,8 @@ jobs:
         run: |
           test "$OUTCOME" = failure
           grep -q 'Log in | #ffffff on #1f6f43 | #ffffff on #1a4fa0' screentwin-results/summary.md
+          grep -q '3 labels compared: 1 different' screentwin-results/summary.md
+          grep -q '"value": "#101418"' screentwin-results/1-1.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -79,12 +82,13 @@ jobs:
           pages: |
             First screen: http://localhost:8123/app.html ios
             Link: http://localhost:8123/app.html ios:fernway://login
-      - name: An app that drifts fails
+      - name: An app that drifts fails, in the dark theme
         id: drift
         continue-on-error: true
         uses: ./
         with:
           ios-app: build/Fernway.app
+          theme: dark
           pages: 'Drift: http://localhost:8123/app.html ios:fernway://drift'
       - name: Confirm that it failed for the right reason
         env:
@@ -92,6 +96,8 @@ jobs:
         run: |
           test "$OUTCOME" = failure
           grep -q 'Log in | #ffffff on #1f6f43 | #ffffff on #1a4fa0' screentwin-results/summary.md
+          grep -q '3 labels compared: 1 different' screentwin-results/summary.md
+          grep -q '"value": "#101418"' screentwin-results/1-1.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:

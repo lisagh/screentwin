@@ -1,13 +1,13 @@
 import { appendFileSync, existsSync, writeFileSync, readFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { scan, VIEWPORTS } from '../src/scan.js';
+import { scan, VIEWPORTS, THEMES } from '../src/scan.js';
 import { compareScans, compareLabels, compareText } from '../src/compare.js';
 import { scanAndroid } from '../src/android.js';
 import { captureIos, scanImages } from '../src/image.js';
 import { capture } from '../src/capture.js';
 import { report } from '../src/report.js';
 import { scanSource } from '../src/source.js';
-import { parsePages, parseRules, sides, judge, markdown, annotation, waitFor } from '../src/check.js';
+import { parsePages, parseRules, readSettings, sides, judge, markdown, annotation, unusedPairs, pairNote, waitFor } from '../src/check.js';
 import { androidDevice, iosDevice } from '../src/device.js';
 import { planInit, writeInit, rule } from '../src/init.js';
 
@@ -15,6 +15,12 @@ const args = process.argv.slice(2);
 const cmd = args.shift();
 const opts = {}; const pos = [];
 while (args.length) { const a = args.shift(); if (a === '--json' || a === '--write') opts[a.slice(2)] = true; else if (a.startsWith('--')) opts[a.slice(2)] = args.shift(); else pos.push(a); }
+const settings = (file) => {
+  if (!file || !existsSync(file)) return { accepted: [], pairs: [] };
+  try { return readSettings(readFileSync(file, 'utf8')); } catch (e) { throw new Error(`Cannot use ${file}: ${e.message}`); }
+};
+const theme = opts.theme || undefined;
+if (theme && !THEMES.includes(theme)) throw new Error(`theme must be light or dark, not "${theme}"`);
 const pct = (n) => (n === null ? 'n/a' : `${Math.round(n * 100)}%`);
 
 if ((cmd === 'ios' || cmd === 'image') && pos.length) {
@@ -31,10 +37,10 @@ if ((cmd === 'ios' || cmd === 'image') && pos.length) {
     console.log(`${m.app} ${m.version} on ${m.device}, density ${m.density}\nwrote ${pos[0]}.png and ${pos[0]}.xml`);
   } catch (e) { console.error(`Not captured: ${e.message.split('\n')[0]}`); process.exitCode = 1; }
 } else if (cmd === 'scan' && pos[0]) {
-  const r = await scan(pos[0], { viewport: opts.viewport, screenshot: opts.screenshot, axePath: opts.axe });
+  const r = await scan(pos[0], { viewport: opts.viewport, theme, screenshot: opts.screenshot, axePath: opts.axe });
   if (opts.out) { mkdirSync(dirname(opts.out), { recursive: true }); writeFileSync(opts.out, JSON.stringify(r, null, 1)); }
   const c = r.contrast;
-  console.log(`${r.finalUrl} [${r.viewport}] HTTP ${r.status}`);
+  console.log(`${r.finalUrl} [${r.viewport}, ${r.theme}] HTTP ${r.status}`);
   console.log(`  contrast: ${c.failed} of ${c.measured} text items below WCAG AA, ${c.notMeasured} not measured`);
   for (const f of c.failures.slice(0, 5)) console.log(`    ${f.ratio}:1 (needs ${f.need}) ${f.fg} on ${f.bg}  "${f.text}"`);
   console.log(`  text colours ${r.textColors.length}, surfaces ${r.surfaces.length}, sizes ${r.sizes.length}, main font ${r.fonts[0]?.value}`);
@@ -47,8 +53,8 @@ if ((cmd === 'ios' || cmd === 'image') && pos.length) {
   for (const f of r.contrast.failures.slice(0, 8)) console.log(`    ${f.ratio}:1 (needs ${f.need}) ${f.fg} on ${f.bg}  "${f.text}"`);
 } else if (cmd === 'compare' && pos[1]) {
   const [a, b] = pos.map((p) => JSON.parse(readFileSync(p, 'utf8')));
-  const accepted = opts.accepted && existsSync(opts.accepted) ? JSON.parse(readFileSync(opts.accepted, 'utf8')).accepted ?? [] : [];
-  const labels = compareLabels(a, b, { accepted });
+  const { accepted, pairs } = settings(opts.accepted);
+  const labels = compareLabels(a, b, { accepted, pairs });
   const words = compareText(a, b);
   const r = compareScans(a, b);
   if (opts.json) console.log(JSON.stringify({ matched: labels.length, different: labels.filter((l) => l.differs && !l.accepted).length, labels, words, overall: r }, null, 1));
@@ -56,6 +62,7 @@ if ((cmd === 'ios' || cmd === 'image') && pos.length) {
     const open = labels.filter((l) => l.differs && !l.accepted);
     console.log(`${labels.length} labels appear on both sides and could be measured: ${open.length} different, ${labels.filter((l) => l.accepted).length} accepted, ${labels.filter((l) => !l.differs).length} the same`);
     for (const l of labels) console.log(`  ${l.accepted ? 'accepted ' : l.differs ? 'DIFFERENT' : 'same     '} "${l.text}"  ${l.a.fg} on ${l.a.bg}  |  ${l.b.fg} on ${l.b.bg}${l.accepted ? `  (${l.accepted})` : ''}`);
+    for (const p of pairs) if (!labels.some((l) => l.pair === p)) console.log(`  not compared: the pair "${p[0]}" and "${p[1]}"`);
     for (const [side, xs] of [['first', words.broken.a], ['second', words.broken.b]]) for (const w of xs) console.log(`  BROKEN TEXT on the ${side} side: "${w}"`);
     for (const [side, xs] of [['first', words.onlyInA], ['second', words.onlyInB]]) if (xs.length) console.log(`  words only on the ${side} side: ${xs.slice(0, 12).map((w) => `"${w.slice(0, 40)}"`).join(', ')}${xs.length > 12 ? ` and ${xs.length - 12} more` : ''}`);
     console.log(`overall, only meaningful when both screens show the same content: text colours in common ${pct(r.text.score)}, surfaces ${pct(r.surfaces.score)}, main font ${!r.fonts.a || !r.fonts.b ? 'not known' : r.fonts.same ? 'same' : `${r.fonts.a} vs ${r.fonts.b}`}`);
@@ -82,38 +89,39 @@ if ((cmd === 'ios' || cmd === 'image') && pos.length) {
   if (viewport && !Object.hasOwn(VIEWPORTS, viewport)) throw new Error(`viewport must be desktop or phone, not "${viewport}"`);
   const apps = { android: opts['android-app'], ios: opts['ios-app'] };
   for (const { name, app } of pages) if (app && !apps[app.platform]) throw new Error(`"${name}" needs ${app.platform}-app, the path of the built app`);
-  const file = opts.accepted ?? '.screentwin.json';
-  const accepted = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).accepted ?? [] : [];
+  const { accepted, pairs } = settings(opts.accepted ?? '.screentwin.json');
   const out = opts.out ?? 'screentwin-results';
   mkdirSync(out, { recursive: true });
   const results = [];
   const devices = {};
-  const device = (platform) => (devices[platform] ??= { android: androidDevice, ios: iosDevice }[platform](apps[platform]));
-  for (const [i, page] of pages.entries()) {
-    const two = sides(page, viewport);
-    let result;
-    try {
-      const scans = [];
-      for (const [j, side] of two.entries()) {
-        const prefix = join(out, `${i + 1}-${j + 1}`);
-        if (side.url) await waitFor(side.url);
-        const r = side.app ? await device(side.app.platform).scan(side.app.link, prefix)
-          : await scan(side.url, { viewport: side.viewport, screenshot: prefix });
-        writeFileSync(`${prefix}.json`, JSON.stringify(r, null, 1));
-        scans.push(r);
+  const device = (platform) => (devices[platform] ??= { android: androidDevice, ios: iosDevice }[platform](apps[platform], { theme }));
+  try {
+    for (const [i, page] of pages.entries()) {
+      const two = sides(page, viewport);
+      let result;
+      try {
+        const scans = [];
+        for (const [j, side] of two.entries()) {
+          const prefix = join(out, `${i + 1}-${j + 1}`);
+          if (side.url) await waitFor(side.url);
+          const r = side.app ? await device(side.app.platform).scan(side.app.link, prefix)
+            : await scan(side.url, { viewport: side.viewport, theme, screenshot: prefix });
+          writeFileSync(`${prefix}.json`, JSON.stringify(r, null, 1));
+          scans.push(r);
+        }
+        result = judge(...scans, { accepted, pairs, rules });
+      } catch (e) {
+        if (/browserType\.launch/.test(e.message)) throw e; // no browser, so no page can be checked
+        result = { error: e.message.split('\n')[0] };
       }
-      result = judge(...scans, { accepted, rules });
-    } catch (e) {
-      if (/browserType\.launch/.test(e.message)) throw e; // no browser, so no page can be checked
-      result = { error: e.message.split('\n')[0] };
+      results.push({ name: page.name, labels: two.map((s) => s.label), result });
+      console.log(`${result.error ? 'NOT CHECKED' : result.failed ? 'FAILED     ' : 'passed     '} ${page.name}  ${result.error ?? `${result.compared} labels compared, ${result.found.differences.length} different, ${result.accepted} accepted, ${result.found['broken-text'].length} broken, ${result.found.contrast.length} low contrast`}`);
+      for (const l of result.found?.differences ?? []) console.log(`  DIFFERENT "${l.text}"  ${l.a.fg} on ${l.a.bg}  |  ${l.b.fg} on ${l.b.bg}`);
+      for (const t of result.found?.['broken-text'] ?? []) console.log(`  BROKEN TEXT "${t}"`);
     }
-    results.push({ name: page.name, labels: two.map((s) => s.label), result });
-    console.log(`${result.error ? 'NOT CHECKED' : result.failed ? 'FAILED     ' : 'passed     '} ${page.name}  ${result.error ?? `${result.compared} labels compared, ${result.found.differences.length} different, ${result.accepted} accepted, ${result.found['broken-text'].length} broken, ${result.found.contrast.length} low contrast`}`);
-    for (const l of result.found?.differences ?? []) console.log(`  DIFFERENT "${l.text}"  ${l.a.fg} on ${l.a.bg}  |  ${l.b.fg} on ${l.b.bg}`);
-    for (const t of result.found?.['broken-text'] ?? []) console.log(`  BROKEN TEXT "${t}"`);
-  }
-  for (const d of Object.values(devices)) d.close();
-  const summary = markdown(results, rules);
+  } finally { for (const d of Object.values(devices)) d.close(); }
+  for (const p of unusedPairs(pairs, results)) console.log(`note: ${pairNote(p)}`);
+  const summary = markdown(results, rules, { theme, pairs });
   writeFileSync(join(out, 'summary.md'), summary);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
   if (process.env.GITHUB_ACTIONS) for (const line of results.map(annotation).filter(Boolean)) console.log(line);
@@ -123,6 +131,6 @@ if ((cmd === 'ios' || cmd === 'image') && pos.length) {
   console.log(`${found.length} hard-coded colours outside token definitions`);
   for (const f of found.slice(0, 20)) console.log(`  ${f.file}:${f.line}  ${f.value}`);
 } else {
-  console.log('Usage:\n  screentwin scan <url> [--viewport desktop|phone] [--out file.json] [--screenshot prefix]\n  screentwin capture <prefix> [--app package] [--device id]   (reads the Android screen that is open now)\n  screentwin android <prefix> ... [--app package] [--density 420] [--out file.json]\n  screentwin ios <prefix> [--device id] [--out file.json]   (reads the iOS Simulator screen that is open now)\n  screentwin image <shot.png> ... [--scale 3] [--out file.json]   (any screenshot, such as one from a real iPhone; macOS only)\n  screentwin compare <a.json> <b.json> [--accepted .screentwin.json] [--json]\n  screentwin report <Name=a.json,b.json> ... [--out report.html]\n  screentwin check "Name: <url> [second url | android[:link] | ios[:link]]" ... [--android-app app.apk] [--ios-app My.app] [--fail-on differences,broken-text,contrast|none] [--viewport desktop|phone] [--accepted .screentwin.json] [--out folder]   (for CI; exits with 1 when a page fails)\n  screentwin source <dir> [--tokens file,file]\n  screentwin init [project] [--web url] [--android package] [--ios app] [--write]   (adds a rule for AI assistants; shows it first, writes only with --write)');
+  console.log('Usage:\n  screentwin scan <url> [--viewport desktop|phone] [--theme light|dark] [--out file.json] [--screenshot prefix]\n  screentwin capture <prefix> [--app package] [--device id]   (reads the Android screen that is open now)\n  screentwin android <prefix> ... [--app package] [--density 420] [--out file.json]\n  screentwin ios <prefix> [--device id] [--out file.json]   (reads the iOS Simulator screen that is open now)\n  screentwin image <shot.png> ... [--scale 3] [--out file.json]   (any screenshot, such as one from a real iPhone; macOS only)\n  screentwin compare <a.json> <b.json> [--accepted .screentwin.json] [--json]\n  screentwin report <Name=a.json,b.json> ... [--out report.html]\n  screentwin check "Name: <url> [second url | android[:link] | ios[:link]]" ... [--android-app app.apk] [--ios-app My.app] [--fail-on differences,broken-text,contrast|none] [--viewport desktop|phone] [--theme light|dark] [--accepted .screentwin.json] [--out folder]   (for CI; exits with 1 when a page fails)\n  screentwin source <dir> [--tokens file,file]\n  screentwin init [project] [--web url] [--android package] [--ios app] [--write]   (adds a rule for AI assistants; shows it first, writes only with --write)');
   process.exitCode = 1;
 }

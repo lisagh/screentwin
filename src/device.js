@@ -42,11 +42,15 @@ function packageName(apk) {
   return exec(tool, ['dump', 'packagename', apk]).toString().trim();
 }
 
-export function androidDevice(apk) {
+// A device keeps its own light or dark setting unless a theme is asked for. The old setting comes back afterwards.
+export function androidDevice(apk, { theme } = {}) {
   if (!existsSync(apk)) throw new Error(`There is no Android app at ${apk}`);
   const adb = findAdb();
   const app = packageName(apk);
   exec(adb, ['install', '-r', '-g', apk], 300000);
+  const night = (...value) => exec(adb, ['shell', 'cmd', 'uimode', 'night', ...value]).toString().match(/Night mode: (\w+)/)?.[1];
+  const before = theme && night();
+  if (theme) night(theme === 'dark' ? 'yes' : 'no');
   return {
     async scan(link, prefix) {
       exec(adb, ['shell', 'am', 'force-stop', app]);
@@ -56,11 +60,16 @@ export function androidDevice(apk) {
       if (/^Error/m.test(started)) throw new Error(`The Android app could not open ${link ?? 'its first screen'}: ${started.match(/^Error.*/m)[0]}`);
       return measured(async () => {
         await still(() => exec(adb, ['exec-out', 'screencap', '-p']));
-        const meta = capture(prefix, { app, adb });
+        let meta;
+        try { meta = capture(prefix, { app, adb }); } catch (e) {
+          // On a slow machine another program may hang while the device starts. Close that message and look again.
+          if (e.program && e.program.split(':')[0] !== app) exec(adb, ['shell', 'am', 'broadcast', '-a', 'android.intent.action.CLOSE_SYSTEM_DIALOGS']);
+          throw e;
+        }
         return { ...scanAndroid([prefix], { app, density: meta.density }), capture: meta };
       });
     },
-    close() {},
+    close() { if (['yes', 'no', 'auto'].includes(before)) night(before); },
   };
 }
 
@@ -71,7 +80,7 @@ export function pickIphone(list) {
   return phones.find((d) => d.state === 'Booted') ?? phones.sort((a, b) => b.version - a.version)[0];
 }
 
-export function iosDevice(path) {
+export function iosDevice(path, { theme } = {}) {
   if (process.platform !== 'darwin') throw new Error('Checking an iOS app needs a macOS runner, such as macos-latest.');
   if (!existsSync(join(path, 'Info.plist'))) throw new Error(`There is no iOS Simulator app at ${path}. It must be a .app folder built for the Simulator.`);
   const app = exec('plutil', ['-extract', 'CFBundleIdentifier', 'raw', '-o', '-', join(path, 'Info.plist')]).toString().trim();
@@ -79,10 +88,15 @@ export function iosDevice(path) {
   const phone = pickIphone(JSON.parse(sim('list', 'devices', '-j')));
   if (!phone) throw new Error('No iPhone Simulator was found.');
   const id = phone.udid;
-  const close = () => { if (phone.state !== 'Booted') sim('shutdown', id); };
+  let before;
+  const close = () => {
+    if (['light', 'dark'].includes(before)) sim('ui', id, 'appearance', before);
+    if (phone.state !== 'Booted') sim('shutdown', id);
+  };
   try {
     sim('bootstatus', id, '-b');
     sim('install', id, path);
+    if (theme) { before = sim('ui', id, 'appearance').toString().trim(); sim('ui', id, 'appearance', theme); }
   } catch (e) { try { close(); } catch { /* the first problem matters more */ } throw e; }
   return {
     async scan(link, prefix) {
@@ -90,7 +104,8 @@ export function iosDevice(path) {
       if (link) {
         // Without this, iOS first asks whether to open the app, and that question would be measured instead.
         sim('spawn', id, 'defaults', 'write', 'com.apple.launchservices.schemeapproval', `com.apple.CoreSimulator.CoreSimulatorBridge-->${link.split(':')[0]}`, app);
-        sim('openurl', id, link);
+        // A Simulator that has just started sometimes does not answer the first time.
+        for (let tries = 3; ; await wait(5000)) try { sim('openurl', id, link); break; } catch (e) { if (!--tries || !/timed out/i.test(e.message)) throw e; }
       } else sim('launch', id, app);
       return measured(async () => {
         await still(() => readFileSync(captureIos(prefix, { device: id })));

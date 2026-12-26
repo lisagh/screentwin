@@ -18,6 +18,11 @@ export function collectVisibleText() {
     }
     return cache.get(css);
   };
+  // What shows when no element has a background: white, or a dark gray on pages that ask for dark colours.
+  const probe = document.documentElement.appendChild(document.createElement('div'));
+  probe.style.cssText = 'all:initial;color-scheme:inherit;background:Canvas';
+  const canvas = rgba(getComputedStyle(probe).backgroundColor);
+  probe.remove();
   const over = (t, b) => [0, 1, 2].map((i) => t[i] * t[3] + b[i] * (1 - t[3])).concat(1);
   const seen = (window.__driftSeen ??= new WeakSet());
   const out = [];
@@ -71,7 +76,7 @@ export function collectVisibleText() {
       if (c[3] > 0) layers.push(c);
       if (c[3] === 1) { solid = true; break; }
     }
-    if (!solid) layers.push([255, 255, 255, 1]);
+    if (!solid) layers.push(canvas);
     const bg = layers.reverse().reduce((b, t) => over(t, b));
     seen.add(node);
     const disabled = !!el.closest(':disabled,[aria-disabled="true"],[inert]');

@@ -10,6 +10,8 @@ export const VIEWPORTS = {
   phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
 };
 
+export const THEMES = ['light', 'dark'];
+
 export const required = (t) => (t.size >= 24 || (t.size >= 18.66 && t.weight >= 700) ? 3 : 4.5);
 
 // Slow pages show a spinner first, and content often fades in. Wait for text, then for two identical pictures.
@@ -26,10 +28,10 @@ async function settled(page, { textLimit = 25000, moveLimit = 6000 } = {}) {
   return true;
 }
 
-export async function scan(url, { viewport = 'desktop', screenshot, maxScreens = 6, axePath } = {}) {
+export async function scan(url, { viewport = 'desktop', theme = 'light', screenshot, maxScreens = 6, axePath } = {}) {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
-    const context = await browser.newContext({ ...VIEWPORTS[viewport], locale: 'en-US', reducedMotion: 'reduce', bypassCSP: true });
+    const context = await browser.newContext({ ...VIEWPORTS[viewport], locale: 'en-US', reducedMotion: 'reduce', colorScheme: theme, bypassCSP: true });
     const page = await context.newPage();
     const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await page.waitForLoadState('networkidle', { timeout: 12000 }).catch(() => {});
@@ -59,7 +61,7 @@ export async function scan(url, { viewport = 'desktop', screenshot, maxScreens =
         return { fail: flat(r.violations), incomplete: flat(r.incomplete).length, pass: flat(r.passes).length };
       });
     }
-    return { url, finalUrl: page.url(), status: response?.status(), title: await page.title(), viewport, date: new Date().toISOString(), css, axe, text, ...summarise(text) };
+    return { url, finalUrl: page.url(), status: response?.status(), title: await page.title(), viewport, theme, date: new Date().toISOString(), css, axe, text, ...summarise(text) };
   } finally {
     await browser.close();
   }

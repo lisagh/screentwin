@@ -126,7 +126,8 @@ The results appear on the run's summary page. The last step keeps the screenshot
 | `android-api-level` | `35` | Android version of the emulator |
 | `fail-on` | `differences,broken-text` | Any of `differences`, `broken-text` and `contrast`, or `none` to report without failing |
 | `viewport` | `desktop` for two sites, `phone` for an app | Browser size, when a line compares two things |
-| `accepted` | `.screentwin.json` | Differences you decided to keep. The summary shows the text to paste |
+| `theme` | none | `light` or `dark`, for the pages and the app. Without it, pages are light and the device keeps its own setting. Not in v0.3.0: use `@main` until the next release |
+| `accepted` | `.screentwin.json` | File with the differences you decided to keep, and [labels to pair](#labels-with-different-words). The summary shows the text to paste for a difference |
 | `results` | `screentwin-results` | Folder for measurements and screenshots |
 
 - Start with `fail-on: none` to see what it finds first.
@@ -134,6 +135,18 @@ The results appear on the run's summary page. The last step keeps the screenshot
 - It checks pages and screens that need no sign-in. It never taps or types.
 - On iOS, use your app's own link scheme. A web address would open Safari.
 - It needs a runner with Node 20 or later and Google Chrome, such as `ubuntu-latest`. If your workflow sets an older Node version, run ScreenTwin in a separate job.
+
+### Labels with different words
+
+ScreenTwin compares labels that have the same words. If a button says "Sign in with Google" on the web and "Continue with Google" in the app, list the two as a pair in `.screentwin.json`:
+
+```json
+{
+  "pairs": [["Sign in with Google", "Continue with Google"]]
+}
+```
+
+It never guesses pairs. If a pair is not found on any page, the result says so. Like `theme`, this is not in v0.3.0 yet.
 
 ## Use it from the command line
 
@@ -144,6 +157,7 @@ npm install
 node cli/screentwin.js scan https://example.com --viewport desktop --out results/desktop.json
 node cli/screentwin.js scan https://example.com --viewport phone --out results/phone.json
 node cli/screentwin.js compare results/desktop.json results/phone.json
+node cli/screentwin.js scan https://example.com --theme dark --out results/dark.json
 node cli/screentwin.js report Example=results/desktop.json,results/phone.json --out results/report.html
 node cli/screentwin.js capture results/home --app com.example.app
 node cli/screentwin.js android results/home --out results/android.json
@@ -166,6 +180,8 @@ node cli/screentwin.js check "Home: https://example.com"
 - Opens the website you name in your installed Google Chrome, without your profile or sign-ins, scrolls it and takes screenshots.
 - Android: runs `adb` to take a screenshot and read the text on the open screen. It writes one temporary file to the device and deletes it.
 - iOS: runs `xcrun simctl` to take a Simulator screenshot, and `swift` to read its text on your Mac.
+- With `theme`, `check` changes the light or dark setting of the emulator or Simulator, and puts the old setting back at the end.
+- On Android, `check` closes a system message such as "System UI isn't responding" when it covers the app.
 - It never taps, types, signs in or submits forms on the pages and apps it checks.
 - Results stay in the folder you choose. The tool has no server, account, analytics or upload. When you use it through Claude Code or Codex, that assistant reads the results and may look at the screenshots.
 - It uses two packages from npm, pinned in `package-lock.json`: `playwright-core` to control Chrome and `pngjs` to read images.
@@ -176,6 +192,7 @@ node cli/screentwin.js check "Home: https://example.com"
 - Every background is checked against a screenshot. If they disagree, the item is not measured.
 - It sees what is on the page when it loads, up to six screens down, signed out.
 - A phone-size browser is not a native app.
+- `theme` tells the page and the device which theme to use. A site or app that ignores that setting, or has its own switch, keeps its own colors.
 - On Android, colours come from the screenshot, text size is estimated, and screens that block screenshots cannot be measured.
 - iOS screens and other screenshots are read with Apple's on-device text recognition, so this part needs a Mac with Xcode's command line tools. Recognition can misread or merge words; those labels then do not match and are left out.
 - iPhone screenshots are converted from Display P3 to sRGB before colours are read.
