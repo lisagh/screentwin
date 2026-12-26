@@ -13,7 +13,8 @@ import { compareColors, compareLabels, compareText, fontBase } from '../src/comp
 import { scanImages } from '../src/image.js';
 import { scanSource } from '../src/source.js';
 import { planInit, writeInit } from '../src/init.js';
-import { parsePages, parseRules, judge, markdown, annotation } from '../src/check.js';
+import { pickIphone, shellQuote } from '../src/device.js';
+import { parsePages, parseRules, sides, judge, markdown, annotation } from '../src/check.js';
 import { scan, confirmBackgrounds } from '../src/scan.js';
 
 test('contrast matches known WCAG values', () => {
@@ -266,4 +267,26 @@ test('text from a page cannot add Markdown, HTML or workflow commands', () => {
   // Markdown is not read inside <pre>, so there only HTML matters.
   assert.ok(!out.includes('<img') && !out.replace(/<pre>.*?<\/pre>/s, '').includes('[a](b)') && out.match(/<\/pre>/g).length === 1);
   assert.equal(annotation({ name: 'x\n::set-env::', result: { error: '100%' } }), '::error title=ScreenTwin::x%0A::set-env::: 100%25');
+});
+
+test('check reads app screens and compares them with the phone size of the page', () => {
+  const [first, link] = parsePages('Home: https://a.test/ android\nLogin: https://a.test/login ios:my-app://login?x=1');
+  assert.deepEqual(first.app, { platform: 'android', link: undefined });
+  assert.deepEqual(link.app, { platform: 'ios', link: 'my-app://login?x=1' });
+  assert.deepEqual(sides(link).map((s) => [s.label, s.viewport]), [['web', 'phone'], ['iOS', undefined]]);
+  assert.equal(sides(link, 'desktop')[0].viewport, 'desktop');
+  assert.throws(() => parsePages('Login: https://a.test/ ios:https://a.test/login'), /Safari/);
+  assert.throws(() => parsePages('Login: https://a.test/ windows'), /Cannot read/);
+});
+
+test('a link cannot run commands on the Android device', () => {
+  assert.equal(shellQuote("my://a?b=1&c='; reboot"), "'my://a?b=1&c='\\''; reboot'");
+});
+
+test('the running iPhone Simulator is used first, then the newest one', () => {
+  const phone = (name, state = 'Shutdown', isAvailable = true) => ({ name, state, isAvailable });
+  const devices = { 'com.apple.CoreSimulator.SimRuntime.iOS-9-3': [phone('iPhone 6')], 'com.apple.CoreSimulator.SimRuntime.iOS-26-5': [phone('iPad mini'), phone('iPhone 17')], 'com.apple.CoreSimulator.SimRuntime.iOS-27-0': [phone('iPhone 18', 'Shutdown', false)] };
+  assert.equal(pickIphone({ devices }).name, 'iPhone 17');
+  devices['com.apple.CoreSimulator.SimRuntime.iOS-9-3'][0].state = 'Booted';
+  assert.equal(pickIphone({ devices }).name, 'iPhone 6');
 });

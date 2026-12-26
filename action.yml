@@ -1,5 +1,5 @@
 name: ScreenTwin
-description: Checks that the same labels keep the same colors on your web pages, with no broken text.
+description: Checks that the same labels keep the same colors on your website and in your Android and iOS apps.
 author: Lisha Chen
 branding:
   icon: check-square
@@ -7,14 +7,23 @@ branding:
 
 inputs:
   pages:
-    description: 'One page per line, such as "Login: https://example.com/login". Compares desktop and phone sizes. Add a second address to compare two sites.'
+    description: 'One page per line, such as "Login: https://example.com/login". Compares desktop and phone sizes. Add a second address to compare two sites, or "android" or "ios" to compare with your app.'
     required: true
+  android-app:
+    description: 'Path of the built .apk. Needed for lines with "android". Use a Linux runner.'
+    default: ''
+  ios-app:
+    description: 'Path of the .app folder built for the iOS Simulator. Needed for lines with "ios". Use a macOS runner.'
+    default: ''
+  android-api-level:
+    description: 'Android version of the emulator, as an API level.'
+    default: '35'
   fail-on:
     description: 'What fails the check: a comma-separated list of differences, broken-text and contrast, or none.'
     default: differences,broken-text
   viewport:
-    description: 'Size used when a line has two addresses: desktop or phone.'
-    default: desktop
+    description: 'Browser size, desktop or phone, when a line compares two sites (default desktop) or a site and an app (default phone).'
+    default: ''
   accepted:
     description: File that lists the differences you decided to keep.
     default: .screentwin.json
@@ -30,11 +39,37 @@ runs:
       working-directory: ${{ github.action_path }}
       run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
     - name: Check pages
+      if: inputs.android-app == ''
       shell: bash
       env:
         PAGES: ${{ inputs.pages }}
+        IOS_APP: ${{ inputs.ios-app }}
         FAIL_ON: ${{ inputs.fail-on }}
         VIEWPORT: ${{ inputs.viewport }}
         ACCEPTED: ${{ inputs.accepted }}
         RESULTS: ${{ inputs.results }}
-      run: node "$GITHUB_ACTION_PATH/cli/screentwin.js" check "$PAGES" --fail-on "$FAIL_ON" --viewport "$VIEWPORT" --accepted "$ACCEPTED" --out "$RESULTS"
+      run: node "$GITHUB_ACTION_PATH/cli/screentwin.js" check "$PAGES" --ios-app "$IOS_APP" --fail-on "$FAIL_ON" --viewport "$VIEWPORT" --accepted "$ACCEPTED" --out "$RESULTS"
+    - name: Allow the Android emulator to use hardware acceleration
+      if: inputs.android-app != '' && runner.os == 'Linux'
+      shell: bash
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+    - name: Check pages and the Android app
+      if: inputs.android-app != ''
+      uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+      env:
+        SCREENTWIN: ${{ github.action_path }}
+        PAGES: ${{ inputs.pages }}
+        ANDROID_APP: ${{ inputs.android-app }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        VIEWPORT: ${{ inputs.viewport }}
+        ACCEPTED: ${{ inputs.accepted }}
+        RESULTS: ${{ inputs.results }}
+      with:
+        api-level: ${{ inputs.android-api-level }}
+        target: google_apis
+        arch: x86_64
+        profile: pixel_6
+        script: node "$SCREENTWIN/cli/screentwin.js" check "$PAGES" --android-app "$ANDROID_APP" --fail-on "$FAIL_ON" --viewport "$VIEWPORT" --accepted "$ACCEPTED" --out "$RESULTS"

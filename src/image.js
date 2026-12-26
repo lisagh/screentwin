@@ -18,7 +18,7 @@ export function scanImages(files, { platform = 'image', scale = 3, app, minConfi
   try {
     files.forEach((file, i) => {
       const srgb = join(dir, `${i}.png`);
-      const out = JSON.parse(execFileSync('swift', [READER, file, srgb], { maxBuffer: 1 << 26, timeout: 120000, stdio: ['ignore', 'pipe', 'pipe'] }));
+      const out = JSON.parse(execFileSync('swift', [READER, file, srgb], { maxBuffer: 1 << 26, timeout: 300000, stdio: ['ignore', 'pipe', 'pipe'] }));
       profiles.add(out.profile);
       const png = PNG.sync.read(readFileSync(srgb));
       for (const t of out.items) {

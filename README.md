@@ -4,7 +4,7 @@ Checks that your website and your iOS and Android apps still match: the same lab
 
 ![ScreenTwin compares a login page on desktop and phone. The "Log in" button is blue (#1a4fa0) on desktop but still green (#1f6f43) on phone, so the check fails.](docs/result.png)
 
-This is a real result: a pull request changed the brand color, but one phone style still had the old one. [See the pull request that fails on purpose](https://github.com/lisagh/screentwin-example/pull/1), or [add the check to your own project](#check-web-pages-on-every-pull-request).
+This is a real result: a pull request changed the brand color, but one phone style still had the old one. [See the pull request that fails on purpose](https://github.com/lisagh/screentwin-example/pull/1), or [add the check to your own project](#check-every-pull-request).
 
 Version 0.3.0 covers web pages at desktop and phone sizes, Android screens, iOS Simulator screens, screenshots and source code.
 
@@ -51,9 +51,11 @@ node cli/screentwin.js init path/to/project --web https://example.com --android 
 
 It shows the rule and the files first, and changes them only when you add `--write`. Running it again updates the same section. To undo it, delete the section between the two `screentwin` markers.
 
-## Check web pages on every pull request
+## Check every pull request
 
-ScreenTwin is also a GitHub Action. It compares each page at desktop and phone size and fails the check when the same label has a different color, or when text is broken, such as "NaN days left".
+ScreenTwin is also a GitHub Action. It compares your website with your Android or iOS app, or one web page at desktop and phone size. The check fails when the same label has a different color, or when text is broken, such as "NaN days left".
+
+### Web pages
 
 Save this as `.github/workflows/screentwin.yml`, and change the two commands and the addresses to match your project:
 
@@ -81,19 +83,56 @@ jobs:
           path: screentwin-results
 ```
 
+### Android and iOS apps
+
+Add `android` or `ios` to a line to compare the page with your app. Alone, it opens the app's first screen. With a link, such as `android:myapp://login`, it opens the screen that link leads to. ScreenTwin starts the emulator or Simulator, installs the app and opens the screen.
+
+These two jobs go in the same workflow file. Change the build steps to match your project:
+
+```yaml
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./gradlew assembleDebug
+      - uses: lisagh/screentwin@main
+        with:
+          android-app: app/build/outputs/apk/debug/app-debug.apk
+          pages: |
+            Login: https://staging.example.com/login android:myapp://login
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: xcodebuild -scheme MyApp -sdk iphonesimulator -derivedDataPath build build
+      - uses: lisagh/screentwin@main
+        with:
+          ios-app: build/Build/Products/Debug-iphonesimulator/MyApp.app
+          pages: |
+            Login: https://staging.example.com/login ios:myapp://login
+```
+
+The Android job needs a Linux runner and an app that runs on x86_64. The iOS job needs a macOS runner and an app built for the Simulator. Both take longer than a web check, because a device has to start first.
+
+### Results and settings
+
 The results appear on the run's summary page. The last step keeps the screenshots; leave it out if you do not need them.
 
 | Input | Default | Meaning |
 |---|---|---|
-| `pages` | required | One page per line: `Name: address`. Add a second address to compare two sites, such as `Login: https://shop.example.com/login https://admin.example.com/login` |
+| `pages` | required | One page per line: `Name: address`. Add a second address to compare two sites, such as `Login: https://shop.example.com/login https://admin.example.com/login`, or `android` or `ios` to compare with your app |
+| `android-app` | none | Path of the built `.apk` |
+| `ios-app` | none | Path of the `.app` folder built for the Simulator |
+| `android-api-level` | `35` | Android version of the emulator |
 | `fail-on` | `differences,broken-text` | Any of `differences`, `broken-text` and `contrast`, or `none` to report without failing |
-| `viewport` | `desktop` | Size used when a line has two addresses |
+| `viewport` | `desktop` for two sites, `phone` for an app | Browser size, when a line compares two things |
 | `accepted` | `.screentwin.json` | Differences you decided to keep. The summary shows the text to paste |
 | `results` | `screentwin-results` | Folder for measurements and screenshots |
 
 - Start with `fail-on: none` to see what it finds first.
 - A page that does not load, or has no labels to compare, always fails, so a pass means something was measured.
-- It checks web pages that need no sign-in. It does not check Android or iOS apps.
+- It checks pages and screens that need no sign-in. It never taps or types.
+- On iOS, use your app's own link scheme. A web address would open Safari.
 - It needs a runner with Node 20 or later and Google Chrome, such as `ubuntu-latest`. If your workflow sets an older Node version, run ScreenTwin in a separate job.
 
 ## Use it from the command line
