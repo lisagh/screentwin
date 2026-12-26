@@ -24,8 +24,11 @@ inputs:
   viewport:
     description: 'Browser size, desktop or phone, when a line compares two sites (default desktop) or a site and an app (default phone).'
     default: ''
+  theme:
+    description: 'Theme of the pages and the app, light or dark. By default pages are light and the device keeps its own setting.'
+    default: ''
   accepted:
-    description: File that lists the differences you decided to keep.
+    description: File that lists the differences you decided to keep, and labels to compare although their words differ.
     default: .screentwin.json
   results:
     description: Folder for measurements and screenshots.
@@ -46,9 +49,10 @@ runs:
         IOS_APP: ${{ inputs.ios-app }}
         FAIL_ON: ${{ inputs.fail-on }}
         VIEWPORT: ${{ inputs.viewport }}
+        THEME: ${{ inputs.theme }}
         ACCEPTED: ${{ inputs.accepted }}
         RESULTS: ${{ inputs.results }}
-      run: node "$GITHUB_ACTION_PATH/cli/screentwin.js" check "$PAGES" --ios-app "$IOS_APP" --fail-on "$FAIL_ON" --viewport "$VIEWPORT" --accepted "$ACCEPTED" --out "$RESULTS"
+      run: node "$GITHUB_ACTION_PATH/cli/screentwin.js" check "$PAGES" --ios-app "$IOS_APP" --fail-on "$FAIL_ON" --viewport "$VIEWPORT" --theme "$THEME" --accepted "$ACCEPTED" --out "$RESULTS"
     - name: Allow the Android emulator to use hardware acceleration
       if: inputs.android-app != '' && runner.os == 'Linux'
       shell: bash
@@ -65,6 +69,7 @@ runs:
         ANDROID_APP: ${{ inputs.android-app }}
         FAIL_ON: ${{ inputs.fail-on }}
         VIEWPORT: ${{ inputs.viewport }}
+        THEME: ${{ inputs.theme }}
         ACCEPTED: ${{ inputs.accepted }}
         RESULTS: ${{ inputs.results }}
       with:
@@ -72,4 +77,4 @@ runs:
         target: google_apis
         arch: x86_64
         profile: pixel_6
-        script: node "$SCREENTWIN/cli/screentwin.js" check "$PAGES" --android-app "$ANDROID_APP" --fail-on "$FAIL_ON" --viewport "$VIEWPORT" --accepted "$ACCEPTED" --out "$RESULTS"
+        script: node "$SCREENTWIN/cli/screentwin.js" check "$PAGES" --android-app "$ANDROID_APP" --fail-on "$FAIL_ON" --viewport "$VIEWPORT" --theme "$THEME" --accepted "$ACCEPTED" --out "$RESULTS"

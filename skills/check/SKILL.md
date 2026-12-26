@@ -29,6 +29,8 @@ Website:
 
     screentwin scan <url> --viewport phone --out <tmp>/web.json --screenshot <tmp>/web
 
+Add `--theme dark` to open the page in its dark theme. Compare it only with an app that also shows its dark theme. A site can ignore this setting, so confirm it in the screenshot.
+
 Android, with the right screen already open on a device or emulator:
 
     screentwin capture <tmp>/android --app <package>
@@ -51,6 +53,10 @@ Two web surfaces, such as a customer site and an admin site, can be compared wit
 ## 4. Compare
 
     screentwin compare <tmp>/web.json <tmp>/android.json --accepted <project>/.screentwin.json
+
+Only labels with the same words are compared. If the same button has other words on each side, such as "Sign in with Google" and "Continue with Google", ask the user before you add the pair to `.screentwin.json`, then compare again:
+
+    {"pairs": [["Sign in with Google", "Continue with Google"]]}
 
 Look at the screenshots to confirm that each DIFFERENT label is the same kind of element in the same state on both sides. The same word can be a heading on one side and a button on the other, or a selected tab on one side only. Drop those and say you dropped them.
 

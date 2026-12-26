@@ -14,7 +14,8 @@ import { scanImages } from '../src/image.js';
 import { scanSource } from '../src/source.js';
 import { planInit, writeInit } from '../src/init.js';
 import { pickIphone, shellQuote } from '../src/device.js';
-import { parsePages, parseRules, sides, judge, markdown, annotation } from '../src/check.js';
+import { frontWindow } from '../src/capture.js';
+import { parsePages, parseRules, readSettings, sides, judge, markdown, annotation } from '../src/check.js';
 import { scan, confirmBackgrounds } from '../src/scan.js';
 
 test('contrast matches known WCAG values', () => {
@@ -289,4 +290,46 @@ test('the running iPhone Simulator is used first, then the newest one', () => {
   assert.equal(pickIphone({ devices }).name, 'iPhone 17');
   devices['com.apple.CoreSimulator.SimRuntime.iOS-9-3'][0].state = 'Booted';
   assert.equal(pickIphone({ devices }).name, 'iPhone 6');
+});
+
+test('a hung or crashed program in front of the app is named', () => {
+  const dump = (name) => `  mCurrentFocus=Window{693f0f4 u0 ${name}}\n  mFocusedApp=x`;
+  assert.deepEqual(frontWindow(dump('com.a/com.a.Main')), { id: '693f0f4', name: 'com.a' });
+  assert.deepEqual(frontWindow(dump('Application Not Responding: com.android.systemui')).trouble, { what: 'is not responding', program: 'com.android.systemui' });
+  assert.deepEqual(frontWindow(dump('Application Error: com.a')).trouble, { what: 'stopped', program: 'com.a' });
+  assert.equal(frontWindow('  mCurrentFocus=null'), null);
+});
+
+test('a page is measured in the theme that was asked for, also when it only sets color-scheme', async () => {
+  const dir = project({
+    'styled.html': '<style>body{background:#fff;color:#1b1d22}@media(prefers-color-scheme:dark){body{background:#101418;color:#f0f0f0}}</style><p>Saved trails</p>',
+    'plain.html': '<meta name="color-scheme" content="light dark"><p>Saved trails</p>',
+  });
+  const look = async (file, theme) => { const r = await scan(pathToFileURL(join(dir, file)).href, { theme }); return [r.theme, r.text[0].bg?.slice(0, 3), r.text[0].fromPixels]; };
+  assert.deepEqual(await look('styled.html'), ['light', [255, 255, 255], undefined]);
+  assert.deepEqual(await look('styled.html', 'dark'), ['dark', [16, 20, 24], undefined]);
+  const [, plain, fromPixels] = await look('plain.html', 'dark');
+  assert.ok(plain[0] < 60 && !fromPixels, `${plain}`);
+});
+
+test('labels with other words are compared when they are listed as a pair', () => {
+  const t = (text, fg) => ({ text, fg, bg: [255, 255, 255, 1] });
+  const [blue, green] = [[28, 176, 246, 1], [88, 204, 2, 1]];
+  const [web, app] = [{ text: [t('Sign in with Google', blue)] }, { text: [t('Continue with Google', green)] }];
+  const { pairs } = readSettings('{"pairs": [["Sign in with Google", "Continue with Google"], ["Sing up", "Join"]]}');
+  assert.deepEqual(compareLabels(web, app), []);
+  const [found] = compareLabels(web, app, { pairs });
+  assert.deepEqual([found.text, found.differs, found.a.fg], ['Sign in with Google / Continue with Google', true, '#1cb0f6']);
+  assert.deepEqual(compareLabels(app, web, { pairs }).map((l) => [l.text, l.a.fg]), [['Continue with Google / Sign in with Google', '#58cc02']]);
+  const accepted = [{ text: found.text, reason: 'brand', a: found.a, b: found.b }];
+  assert.equal(compareLabels(web, app, { pairs, accepted })[0].accepted, 'brand');
+  // The same words on both sides are still compared with each other, not only with the other label.
+  assert.equal(compareLabels({ text: [...web.text, ...app.text] }, { text: [...web.text, ...app.text] }, { pairs }).filter((l) => !l.pair).length, 2);
+  const result = judge({ ...web, contrast: { failures: [] } }, { ...app, contrast: { failures: [] } }, { pairs });
+  assert.equal(result.failed, true);
+  const out = markdown([{ name: 'Login', labels: ['web', 'Android'], result }], [], { theme: 'dark', pairs });
+  assert.match(out, /dark theme/);
+  assert.match(out, /"Sing up" and "Join" was not found/);
+  assert.ok(!/"Sign in with Google" and/.test(out));
+  assert.throws(() => readSettings('{"pairs": [["Log in"]]}'), /two labels/);
 });
