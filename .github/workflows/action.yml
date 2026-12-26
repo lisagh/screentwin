@@ -1,0 +1,32 @@
+name: Action
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 -m http.server 8123 --directory test/fixtures &
+      - name: A page that matches passes
+        uses: ./
+        with:
+          pages: 'Same: http://localhost:8123/page.html'
+      - name: A page that drifts fails
+        id: drift
+        continue-on-error: true
+        uses: ./
+        with:
+          pages: 'Drift: http://localhost:8123/drift.html'
+      - name: Confirm that it failed for the right reason
+        env:
+          OUTCOME: ${{ steps.drift.outcome }}
+        run: |
+          test "$OUTCOME" = failure
+          grep -q 'failed' screentwin-results/summary.md
+          grep -q 'Log in' screentwin-results/summary.md

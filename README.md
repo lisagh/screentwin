@@ -47,6 +47,51 @@ node cli/screentwin.js init path/to/project --web https://example.com --android 
 
 It shows the rule and the files first, and changes them only when you add `--write`. Running it again updates the same section. To undo it, delete the section between the two `screentwin` markers.
 
+## Check web pages on every pull request
+
+ScreenTwin is also a GitHub Action. It compares each page at desktop and phone size and fails the check when the same label has a different color, or when text is broken, such as "NaN days left".
+
+Save this as `.github/workflows/screentwin.yml`, and change the two commands and the addresses to match your project:
+
+```yaml
+name: ScreenTwin
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm ci
+      - run: npm start &
+      - uses: lisagh/screentwin@main
+        with:
+          pages: |
+            Home: http://localhost:3000/
+            Login: http://localhost:3000/login
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screentwin-results
+          path: screentwin-results
+```
+
+The results appear on the run's summary page. The last step keeps the screenshots; leave it out if you do not need them.
+
+| Input | Default | Meaning |
+|---|---|---|
+| `pages` | required | One page per line: `Name: address`. Add a second address to compare two sites, such as `Login: https://shop.example.com/login https://admin.example.com/login` |
+| `fail-on` | `differences,broken-text` | Any of `differences`, `broken-text` and `contrast`, or `none` to report without failing |
+| `viewport` | `desktop` | Size used when a line has two addresses |
+| `accepted` | `.screentwin.json` | Differences you decided to keep. The summary shows the text to paste |
+| `results` | `screentwin-results` | Folder for measurements and screenshots |
+
+- Start with `fail-on: none` to see what it finds first.
+- A page that does not load, or has no labels to compare, always fails, so a pass means something was measured.
+- It checks web pages that need no sign-in. It does not check Android or iOS apps.
+- It needs a runner with Node 20 or later and Google Chrome, such as `ubuntu-latest`. If your workflow sets an older Node version, run ScreenTwin in a separate job.
+
 ## Use it from the command line
 
 Needs Node 20 or later and Google Chrome.
@@ -62,6 +107,7 @@ node cli/screentwin.js android results/home --out results/android.json
 node cli/screentwin.js ios results/iphone --out results/ios.json
 node cli/screentwin.js image real-iphone.png --out results/ios.json
 node cli/screentwin.js source ./src --tokens theme.js
+node cli/screentwin.js check "Home: https://example.com"
 ```
 
 ## What it checks

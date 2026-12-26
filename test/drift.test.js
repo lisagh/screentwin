@@ -13,6 +13,7 @@ import { compareColors, compareLabels, compareText, fontBase } from '../src/comp
 import { scanImages } from '../src/image.js';
 import { scanSource } from '../src/source.js';
 import { planInit, writeInit } from '../src/init.js';
+import { parsePages, parseRules, judge, markdown, annotation } from '../src/check.js';
 import { scan, confirmBackgrounds } from '../src/scan.js';
 
 test('contrast matches known WCAG values', () => {
@@ -232,4 +233,37 @@ test('a phone page without a viewport tag is measured in the right place', async
   const r = await scan(pathToFileURL(join(dir, 'page.html')).href, { viewport: 'phone' });
   assert.equal(r.contrast.measured, 2);
   assert.deepEqual(r.contrast.failures.map((f) => [f.text, f.ratio]), [['White', 2.72]]);
+});
+
+test('check reads its page list and rules, and rejects mistakes', () => {
+  assert.deepEqual(parsePages('# note\nLog in: https://a.test/login?x=1\n\nhttps://b.test  https://c.test\n'), [
+    { name: 'Log in', urls: ['https://a.test/login?x=1'] }, { name: 'https://b.test', urls: ['https://b.test', 'https://c.test'] }]);
+  assert.throws(() => parsePages('  \n'), /No pages/);
+  assert.throws(() => parsePages('Login: file:///etc/passwd'), /Cannot read/);
+  assert.deepEqual(parseRules('none'), []);
+  assert.throws(() => parseRules('diferences'), /not one of them/);
+  assert.throws(() => parseRules(''), /fail-on/);
+});
+
+test('check fails on chosen problems, honours accepted ones, and never passes a page it could not compare', () => {
+  const t = (text, fg) => ({ text, fg, bg: [255, 255, 255, 1] });
+  const side = (text, more = {}) => ({ url: 'https://a.test/', finalUrl: 'https://a.test/', status: 200, text, contrast: { failures: [] }, ...more });
+  const [a, b] = [side([t('Log in', [28, 176, 246, 1])]), side([t('Log in', [88, 204, 2, 1])])];
+  assert.equal(judge(a, b).failed, true);
+  assert.equal(judge(a, b, { rules: ['broken-text'] }).failed, false);
+  const accepted = [{ text: 'Log in', reason: 'brand', a: { fg: '#1cb0f6', bg: '#ffffff' }, b: { fg: '#58cc02', bg: '#ffffff' } }];
+  assert.equal(judge(a, b, { accepted }).failed, false);
+  assert.match(judge(a, side([t('Other', [0, 0, 0, 1])])).error, /nothing was compared/);
+  assert.match(judge(a, side(b.text, { status: 404 })).error, /HTTP 404/);
+  assert.equal(judge(a, side(b.text, { finalUrl: 'https://login.test/' })).moved.length, 1);
+});
+
+test('text from a page cannot add Markdown, HTML or workflow commands', () => {
+  const look = { fg: '#000000', bg: '#ffffff' };
+  const text = '</pre><img src=x> | [a](b) `c`';
+  const result = { compared: 1, accepted: 0, moved: [], failed: true, found: { differences: [{ text, a: look, b: look }], 'broken-text': [text], contrast: [] } };
+  const out = markdown([{ name: 'Home', labels: ['desktop', 'phone'], result }], ['differences']);
+  // Markdown is not read inside <pre>, so there only HTML matters.
+  assert.ok(!out.includes('<img') && !out.replace(/<pre>.*?<\/pre>/s, '').includes('[a](b)') && out.match(/<\/pre>/g).length === 1);
+  assert.equal(annotation({ name: 'x\n::set-env::', result: { error: '100%' } }), '::error title=ScreenTwin::x%0A::set-env::: 100%25');
 });

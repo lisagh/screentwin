@@ -1,12 +1,13 @@
-import { existsSync, writeFileSync, readFileSync, mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
-import { scan } from '../src/scan.js';
+import { appendFileSync, existsSync, writeFileSync, readFileSync, mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { scan, VIEWPORTS } from '../src/scan.js';
 import { compareScans, compareLabels, compareText } from '../src/compare.js';
 import { scanAndroid } from '../src/android.js';
 import { captureIos, scanImages } from '../src/image.js';
 import { capture } from '../src/capture.js';
 import { report } from '../src/report.js';
 import { scanSource } from '../src/source.js';
+import { parsePages, parseRules, sides, judge, markdown, annotation, waitFor } from '../src/check.js';
 import { planInit, writeInit, rule } from '../src/init.js';
 
 const args = process.argv.slice(2);
@@ -73,11 +74,48 @@ if ((cmd === 'ios' || cmd === 'image') && pos.length) {
   if (names.length === 1 && names[0] === 'AGENTS.md' && !existsSync(`${dir}/CLAUDE.md`)) console.log('note: there is no CLAUDE.md, so Claude Code may not read this rule');
   if (names.length === 1 && names[0] === 'CLAUDE.md') console.log('note: Codex and some other assistants read AGENTS.md, not CLAUDE.md');
   if (!opts.write) console.log(`\n${rule(surfaces)}\n\nNothing was written. Run again with --write to make the change.`);
+} else if (cmd === 'check' && pos.length) {
+  const pages = parsePages(pos.join('\n'));
+  const rules = parseRules(opts['fail-on']);
+  const viewport = opts.viewport ?? 'desktop';
+  if (!Object.hasOwn(VIEWPORTS, viewport)) throw new Error(`viewport must be desktop or phone, not "${viewport}"`);
+  const file = opts.accepted ?? '.screentwin.json';
+  const accepted = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).accepted ?? [] : [];
+  const out = opts.out ?? 'screentwin-results';
+  mkdirSync(out, { recursive: true });
+  const results = [];
+  for (const [i, page] of pages.entries()) {
+    const two = sides(page, viewport);
+    let result;
+    try {
+      const scans = [];
+      for (const [j, side] of two.entries()) {
+        await waitFor(side.url);
+        const prefix = join(out, `${i + 1}-${j + 1}`);
+        const r = await scan(side.url, { viewport: side.viewport, screenshot: prefix });
+        writeFileSync(`${prefix}.json`, JSON.stringify(r, null, 1));
+        scans.push(r);
+      }
+      result = judge(...scans, { accepted, rules });
+    } catch (e) {
+      if (/browserType\.launch/.test(e.message)) throw e; // no browser, so no page can be checked
+      result = { error: e.message.split('\n')[0] };
+    }
+    results.push({ name: page.name, labels: two.map((s) => s.label), result });
+    console.log(`${result.error ? 'NOT CHECKED' : result.failed ? 'FAILED     ' : 'passed     '} ${page.name}  ${result.error ?? `${result.compared} labels compared, ${result.found.differences.length} different, ${result.accepted} accepted, ${result.found['broken-text'].length} broken, ${result.found.contrast.length} low contrast`}`);
+    for (const l of result.found?.differences ?? []) console.log(`  DIFFERENT "${l.text}"  ${l.a.fg} on ${l.a.bg}  |  ${l.b.fg} on ${l.b.bg}`);
+    for (const t of result.found?.['broken-text'] ?? []) console.log(`  BROKEN TEXT "${t}"`);
+  }
+  const summary = markdown(results, rules);
+  writeFileSync(join(out, 'summary.md'), summary);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+  if (process.env.GITHUB_ACTIONS) for (const line of results.map(annotation).filter(Boolean)) console.log(line);
+  if (results.some(({ result }) => result.error || result.failed)) process.exitCode = 1;
 } else if (cmd === 'source' && pos[0]) {
   const found = scanSource(pos[0], { tokenFiles: (opts.tokens ?? '').split(',').filter(Boolean) });
   console.log(`${found.length} hard-coded colours outside token definitions`);
   for (const f of found.slice(0, 20)) console.log(`  ${f.file}:${f.line}  ${f.value}`);
 } else {
-  console.log('Usage:\n  screentwin scan <url> [--viewport desktop|phone] [--out file.json] [--screenshot prefix]\n  screentwin capture <prefix> [--app package] [--device id]   (reads the Android screen that is open now)\n  screentwin android <prefix> ... [--app package] [--density 420] [--out file.json]\n  screentwin ios <prefix> [--device id] [--out file.json]   (reads the iOS Simulator screen that is open now)\n  screentwin image <shot.png> ... [--scale 3] [--out file.json]   (any screenshot, such as one from a real iPhone; macOS only)\n  screentwin compare <a.json> <b.json> [--accepted .screentwin.json] [--json]\n  screentwin report <Name=a.json,b.json> ... [--out report.html]\n  screentwin source <dir> [--tokens file,file]\n  screentwin init [project] [--web url] [--android package] [--ios app] [--write]   (adds a rule for AI assistants; shows it first, writes only with --write)');
+  console.log('Usage:\n  screentwin scan <url> [--viewport desktop|phone] [--out file.json] [--screenshot prefix]\n  screentwin capture <prefix> [--app package] [--device id]   (reads the Android screen that is open now)\n  screentwin android <prefix> ... [--app package] [--density 420] [--out file.json]\n  screentwin ios <prefix> [--device id] [--out file.json]   (reads the iOS Simulator screen that is open now)\n  screentwin image <shot.png> ... [--scale 3] [--out file.json]   (any screenshot, such as one from a real iPhone; macOS only)\n  screentwin compare <a.json> <b.json> [--accepted .screentwin.json] [--json]\n  screentwin report <Name=a.json,b.json> ... [--out report.html]\n  screentwin check "Name: <url> [second url]" ... [--fail-on differences,broken-text,contrast|none] [--viewport desktop|phone] [--accepted .screentwin.json] [--out folder]   (for CI; exits with 1 when a page fails)\n  screentwin source <dir> [--tokens file,file]\n  screentwin init [project] [--web url] [--android package] [--ios app] [--write]   (adds a rule for AI assistants; shows it first, writes only with --write)');
   process.exitCode = 1;
 }
