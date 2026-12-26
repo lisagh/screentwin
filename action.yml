@@ -1,0 +1,40 @@
+name: ScreenTwin
+description: Checks that the same labels keep the same colors on your web pages, with no broken text.
+author: Lisha Chen
+branding:
+  icon: check-square
+  color: blue
+
+inputs:
+  pages:
+    description: 'One page per line, such as "Login: https://example.com/login". Compares desktop and phone sizes. Add a second address to compare two sites.'
+    required: true
+  fail-on:
+    description: 'What fails the check: a comma-separated list of differences, broken-text and contrast, or none.'
+    default: differences,broken-text
+  viewport:
+    description: 'Size used when a line has two addresses: desktop or phone.'
+    default: desktop
+  accepted:
+    description: File that lists the differences you decided to keep.
+    default: .screentwin.json
+  results:
+    description: Folder for measurements and screenshots.
+    default: screentwin-results
+
+runs:
+  using: composite
+  steps:
+    - name: Install ScreenTwin
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+    - name: Check pages
+      shell: bash
+      env:
+        PAGES: ${{ inputs.pages }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        VIEWPORT: ${{ inputs.viewport }}
+        ACCEPTED: ${{ inputs.accepted }}
+        RESULTS: ${{ inputs.results }}
+      run: node "$GITHUB_ACTION_PATH/cli/screentwin.js" check "$PAGES" --fail-on "$FAIL_ON" --viewport "$VIEWPORT" --accepted "$ACCEPTED" --out "$RESULTS"
