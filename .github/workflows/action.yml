@@ -2,7 +2,7 @@ name: Action
 on:
   pull_request:
   push:
-    branches: [main, feat/action-mobile]
+    branches: [main]
 permissions:
   contents: read
 jobs:
