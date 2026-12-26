@@ -2,7 +2,7 @@
 
 Checks that your website and your iOS and Android apps still match: the same labels, in the same colors, with no broken text.
 
-Version 0.2.0 covers web pages at desktop and phone sizes, Android screens, iOS Simulator screens, screenshots and source code.
+Version 0.3.0 covers web pages at desktop and phone sizes, Android screens, iOS Simulator screens, screenshots and source code.
 
 ## Example
 
@@ -65,7 +65,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: npm ci
       - run: npm start &
-      - uses: lisagh/screentwin@main
+      - uses: lisagh/screentwin@v0.3.0
         with:
           pages: |
             Home: http://localhost:3000/

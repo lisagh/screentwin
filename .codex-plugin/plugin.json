@@ -1,6 +1,6 @@
 {
   "name": "screentwin",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Compares the rendered colors of the same labels on your website and in your iOS and Android apps, then helps fix the differences that are not on purpose.",
   "author": {
     "name": "Lisha Chen",
