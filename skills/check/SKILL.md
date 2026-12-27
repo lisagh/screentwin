@@ -58,6 +58,10 @@ If the user already has a screenshot of each side, give both to `compare` direct
 
     screentwin compare <ios.png> <android.png>
 
+For many screens, compare two folders. Both files of a screen need the same name, such as `ios/login.png` and `android/login.png`:
+
+    screentwin compare <ios folder> <android folder>
+
 Only labels with the same words are compared. If the same button has other words on each side, such as "Sign in with Google" and "Continue with Google", ask the user before you add the pair to `.screentwin.json`, then compare again:
 
     {"pairs": [["Sign in with Google", "Continue with Google"]]}

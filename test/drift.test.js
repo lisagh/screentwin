@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, readdirSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, readdirSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { pathToFileURL } from 'node:url';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { contrast, parseHex, distance } from '../src/color.js';
 import { parseNodes, scanAndroid } from '../src/android.js';
 import { readColors, samePicture } from '../src/pixels.js';
@@ -417,4 +417,39 @@ test('the home screen is recognised, also with another clock or a new icon, and 
   assert.equal(samePicture(picture(home), picture((x, y) => (y < 8 || (x < 20 && y > 40 && y < 60) ? [255, 255, 255] : home(x, y)))), true);
   assert.equal(samePicture(picture(home), picture((x, y) => (y < 8 ? home(x, y) : [255, 255, 255]))), false);
   assert.equal(samePicture(picture(home), new PNG({ width: 200, height: 100 })), false);
+});
+
+test('two folders: files with the same name are compared, and nothing is left out silently', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'screentwin-test-'));
+  const cli = new URL('../cli/screentwin.js', import.meta.url).pathname;
+  const white = [255, 255, 255, 1];
+  const save = (path, ...text) => { mkdirSync(join(dir, path, '..'), { recursive: true }); writeFileSync(join(dir, path), JSON.stringify({ text: text.map(([t, fg]) => ({ text: t, fg, bg: white })) })); };
+  const [blue, green] = [[26, 79, 160, 1], [31, 111, 67, 1]];
+  save('ios/login.json', ['Log in', blue], ['Help', blue]); save('android/Login.json', ['Log in', green], ['Help', blue]);
+  save('ios/settings/profile.json', ['Name', blue]); save('android/settings/profile.json', ['Name', blue]);
+  save('ios/about.json', ['About', blue]); save('android/about.json', ['Version', blue]);
+  save('ios/only.json', ['Hi', blue]); save('android/extra.json', ['Hi', blue]);
+  writeFileSync(join(dir, 'ios/bad.json'), '{}'); save('android/bad.json', ['Hi', blue]);
+  writeFileSync(join(dir, 'ios/notes.txt'), 'x');
+  const run = (...args) => spawnSync(process.execPath, [cli, 'compare', ...args], { encoding: 'utf8', cwd: dir });
+  const r = run('ios', 'android');
+  assert.equal(r.status, 1); // one file could not be read
+  assert.match(r.stdout, /DIFFERENT login {2}2 labels compared, 1 different\n {2}DIFFERENT "Log in" {2}#1a4fa0 on #ffffff {2}\| {2}#1f6f43 on #ffffff/);
+  assert.match(r.stdout, /same {6}settings\/profile {2}1 labels compared, 0 different/);
+  assert.match(r.stdout, /NO MATCH {2}about/);
+  assert.match(r.stdout, /NOT READ {2}bad .*not a saved ScreenTwin result/);
+  assert.match(r.stdout, /only in ios, not compared: only\.json\nonly in android, not compared: extra\.json/);
+  assert.match(r.stdout, /4 screens in both folders: 1 with differences, 1 with no matching label, 1 not read/);
+  const { screens } = JSON.parse(run('ios', 'android', '--json').stdout);
+  assert.deepEqual(screens.map((s) => s.name), ['about', 'bad', 'login', 'settings/profile']);
+  // An accepted difference is not reported.
+  writeFileSync(join(dir, 'ok.json'), JSON.stringify({ accepted: [{ text: 'Log in', reason: 'brand', a: { fg: '#1a4fa0', bg: '#ffffff' }, b: { fg: '#1f6f43', bg: '#ffffff' } }] }));
+  assert.match(run('ios', 'android', '--accepted', 'ok.json').stdout, /same {6}login {2}2 labels compared, 0 different, 1 accepted/);
+  assert.match(run('ios', 'ios/login.json').stderr, /two files or two folders/);
+  mkdirSync(join(dir, 'empty'));
+  assert.match(run('ios', 'empty').stderr, /No file has the same name/);
+  // A saved result is used before a screenshot, but two screenshots of one screen are a mistake.
+  writeFileSync(join(dir, 'ios/login.png'), ''); assert.match(run('ios', 'android').stdout, /DIFFERENT login/);
+  writeFileSync(join(dir, 'ios/shot.png'), ''); writeFileSync(join(dir, 'ios/shot.jpg'), '');
+  assert.match(run('ios', 'android').stderr, /two files for the screen "shot"/);
 });

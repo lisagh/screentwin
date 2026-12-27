@@ -1,10 +1,11 @@
-import { appendFileSync, existsSync, writeFileSync, readFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, existsSync, writeFileSync, readFileSync, mkdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { scan, VIEWPORTS, THEMES } from '../src/scan.js';
 import { compareScans, compareLabels, compareText } from '../src/compare.js';
 import { scanAndroid } from '../src/android.js';
 import { captureIos, scanImages } from '../src/image.js';
 import { capture } from '../src/capture.js';
+import { pairFolders } from '../src/folders.js';
 import { report } from '../src/report.js';
 import { scanSource } from '../src/source.js';
 import { parsePages, parseRules, readSettings, sides, judge, markdown, annotation, unusedPairs, pairNote, waitFor } from '../src/check.js';
@@ -27,6 +28,7 @@ const load = (file) => {
   if (!existsSync(file)) throw new Error(`Cannot find ${file}`);
   try { return scanImages([file]); } catch (e) { throw new Error(`Cannot read ${file}: ${(e.stderr?.toString().trim() || e.message).split('\n').at(-1)}`); }
 };
+const isFolder = (path) => existsSync(path) && statSync(path).isDirectory();
 const pct = (n) => (n === null ? 'n/a' : `${Math.round(n * 100)}%`);
 
 if ((cmd === 'ios' || cmd === 'image') && pos.length) {
@@ -57,6 +59,38 @@ if ((cmd === 'ios' || cmd === 'image') && pos.length) {
   if (opts.out) writeFileSync(opts.out, JSON.stringify(r, null, 1));
   console.log(`${r.app ?? 'android'}: contrast ${r.contrast.failed} of ${r.contrast.measured} below WCAG AA, ${r.contrast.notMeasured} not measured`);
   for (const f of r.contrast.failures.slice(0, 8)) console.log(`    ${f.ratio}:1 (needs ${f.need}) ${f.fg} on ${f.bg}  "${f.text}"`);
+} else if (cmd === 'compare' && pos[1] && pos.slice(0, 2).some(isFolder)) {
+  if (!pos.slice(0, 2).every(isFolder)) throw new Error('Give compare two files or two folders, not one of each');
+  const { accepted, pairs } = settings(opts.accepted);
+  const files = pairFolders(pos[0], pos[1]);
+  if (!files.pairs.length) throw new Error(`No file has the same name in ${pos[0]} and ${pos[1]}. Name both files of a screen the same, such as login.png`);
+  const screens = files.pairs.map(({ name, a, b }) => {
+    try {
+      const [x, y] = [load(a), load(b)];
+      for (const [file, r] of [[a, x], [b, y]]) if (!Array.isArray(r?.text)) throw new Error(`${file} is not a saved ScreenTwin result`);
+      const skipped = [];
+      const labels = compareLabels(x, y, { accepted, pairs, skipped });
+      const { broken } = compareText(x, y);
+      return { name, matched: labels.length, different: labels.filter((l) => l.differs && !l.accepted).length, labels, skipped, broken };
+    } catch (e) { return { name, error: e.message.split('\n')[0] }; }
+  });
+  if (screens.some((s) => s.error)) process.exitCode = 1;
+  if (opts.json) console.log(JSON.stringify({ screens, onlyInA: files.onlyInA, onlyInB: files.onlyInB }, null, 1));
+  else {
+    for (const s of screens) {
+      const broken = s.error ? [] : [...new Set([...s.broken.a, ...s.broken.b])];
+      const accepted = s.error ? 0 : s.labels.filter((l) => l.accepted).length;
+      const state = s.error ? 'NOT READ ' : s.different || broken.length ? 'DIFFERENT' : s.matched ? 'same     ' : 'NO MATCH ';
+      console.log(`${state} ${s.name}  ${s.error ?? (s.matched ? `${s.matched} labels compared, ${s.different} different${accepted ? `, ${accepted} accepted` : ''}` : 'no label appears on both sides and could be measured')}`);
+      for (const l of s.labels ?? []) if (l.differs && !l.accepted) console.log(`  DIFFERENT "${l.text}"  ${l.a.fg} on ${l.a.bg}  |  ${l.b.fg} on ${l.b.bg}`);
+      for (const w of s.skipped ?? []) console.log(`  not compared: "${w}" is much larger on one side, so it may be a different part of the screen`);
+      for (const w of broken) console.log(`  BROKEN TEXT "${w}"`);
+    }
+    for (const [dir, xs] of [[pos[0], files.onlyInA], [pos[1], files.onlyInB]]) if (xs.length) console.log(`only in ${dir}, not compared: ${xs.join(', ')}`);
+    const count = (f) => screens.filter(f).length;
+    const [none, unread] = [count((s) => !s.error && !s.matched), count((s) => s.error)];
+    console.log(`${screens.length} screens in both folders: ${count((s) => s.different || s.broken?.a.length || s.broken?.b.length)} with differences${none ? `, ${none} with no matching label` : ''}${unread ? `, ${unread} not read` : ''}`);
+  }
 } else if (cmd === 'compare' && pos[1]) {
   const [a, b] = pos.slice(0, 2).map(load);
   const { accepted, pairs } = settings(opts.accepted);
@@ -139,6 +173,6 @@ if ((cmd === 'ios' || cmd === 'image') && pos.length) {
   console.log(`${found.length} hard-coded colours outside token definitions`);
   for (const f of found.slice(0, 20)) console.log(`  ${f.file}:${f.line}  ${f.value}`);
 } else {
-  console.log('Usage:\n  screentwin scan <url> [--viewport desktop|phone] [--theme light|dark] [--out file.json] [--screenshot prefix]\n  screentwin capture <prefix> [--app package] [--device id]   (reads the Android screen that is open now)\n  screentwin android <prefix> ... [--app package] [--density 420] [--out file.json]\n  screentwin ios <prefix> [--device id] [--out file.json]   (reads the iOS Simulator screen that is open now)\n  screentwin image <shot.png> ... [--scale 3] [--out file.json]   (any screenshot, such as one from a real iPhone; macOS only)\n  screentwin compare <a.json|a.png> <b.json|b.png> [--accepted .screentwin.json] [--json]\n  screentwin report <Name=a.json,b.json> ... [--out report.html]\n  screentwin check "Name: <url> [second url | android[:link] | ios[:link]]" ... [--android-app app.apk] [--ios-app My.app] [--fail-on differences,broken-text,contrast|none] [--viewport desktop|phone] [--theme light|dark] [--accepted .screentwin.json] [--out folder]   (for CI; exits with 1 when a page fails)\n  screentwin source <dir> [--tokens file,file]\n  screentwin init [project] [--web url] [--android package] [--ios app] [--write]   (adds a rule for AI assistants; shows it first, writes only with --write)');
+  console.log('Usage:\n  screentwin scan <url> [--viewport desktop|phone] [--theme light|dark] [--out file.json] [--screenshot prefix]\n  screentwin capture <prefix> [--app package] [--device id]   (reads the Android screen that is open now)\n  screentwin android <prefix> ... [--app package] [--density 420] [--out file.json]\n  screentwin ios <prefix> [--device id] [--out file.json]   (reads the iOS Simulator screen that is open now)\n  screentwin image <shot.png> ... [--scale 3] [--out file.json]   (any screenshot, such as one from a real iPhone; macOS only)\n  screentwin compare <a.json|a.png> <b.json|b.png> [--accepted .screentwin.json] [--json]\n  screentwin compare <folder> <folder> [--accepted .screentwin.json] [--json]   (compares the files that have the same name in both folders)\n  screentwin report <Name=a.json,b.json> ... [--out report.html]\n  screentwin check "Name: <url> [second url | android[:link] | ios[:link]]" ... [--android-app app.apk] [--ios-app My.app] [--fail-on differences,broken-text,contrast|none] [--viewport desktop|phone] [--theme light|dark] [--accepted .screentwin.json] [--out folder]   (for CI; exits with 1 when a page fails)\n  screentwin source <dir> [--tokens file,file]\n  screentwin init [project] [--web url] [--android package] [--ios app] [--write]   (adds a rule for AI assistants; shows it first, writes only with --write)');
   process.exitCode = 1;
 }

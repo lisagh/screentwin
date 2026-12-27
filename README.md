@@ -187,6 +187,25 @@ npx screentwin check "Home: https://example.com"
 
 `compare` takes saved results, screenshots, or one of each, such as `compare results/phone.json iphone.png`. Reading screenshots needs a Mac.
 
+### Compare many screens at once
+
+Put the screenshots of each platform in their own folder, and give both files of a screen the same name:
+
+```text
+ios/login.png       android/login.png
+ios/settings.png    android/settings.png
+```
+
+Then compare the two folders:
+
+```bash
+npx screentwin compare ios android
+```
+
+It lists the differences on each screen, and the files that have no partner in the other folder. Folders inside the two folders are included.
+
+ScreenTwin does not tap through an app by itself. If your UI tests already open your screens, let them save the screenshots.
+
 ## What it checks
 
 | Check | How |
