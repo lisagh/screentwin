@@ -16,9 +16,17 @@ export function readColors(png, { x, y, w, h }) {
   }
   if (px.length < 50) return null;
   const top = [...bins].sort((a, b) => b[1] - a[1]);
-  const bg = [...top[0][0].split(',').map(Number), 1];
-  if (top[0][1] / px.length < 0.4) return null;
-  const far = top.map(([k, n]) => { const c = [...k.split(',').map(Number), 1]; return { c, n, d: distance(c, bg) }; });
+  const colours = top.map(([k, n]) => ({ c: [...k.split(',').map(Number), 1], n }));
+  let bg = colours[0].c;
+  if (colours[0].n / px.length < 0.4) {
+    // A very faint gradient or shadow is still a flat background to the eye. Its shades must be too close to
+    // tell apart and cover most of the area. Its most common shade stands for all of them.
+    const share = ({ c }) => colours.reduce((s, o) => s + (distance(o.c, c) < 1.5 ? o.n : 0), 0) / px.length;
+    const best = colours.slice(0, 8).map((o) => ({ c: o.c, share: share(o) })).reduce((x, y) => (y.share > x.share ? y : x));
+    if (best.share < 0.5) return null;
+    bg = colours.find((o) => distance(o.c, best.c) < 1.5).c;
+  }
+  const far = colours.map(({ c, n }) => ({ c, n, d: distance(c, bg) }));
   const max = Math.max(...far.filter((f) => f.n >= 3).map((f) => f.d));
   if (!(max > 3)) return null;
   // A resized screenshot has sharpened edges with a few pixels brighter or darker than the real text

@@ -44,7 +44,8 @@ export function sides({ urls, app }, viewport = app ? 'phone' : 'desktop') {
 // A page that could not be checked is an error, so that an empty result never looks like a pass.
 export function judge(a, b, { accepted = [], pairs = [], rules = parseRules() } = {}) {
   for (const s of [a, b]) if (s.status >= 400) return { error: `${s.url} answered HTTP ${s.status}` };
-  const labels = compareLabels(a, b, { accepted, pairs });
+  const unmeasured = [];
+  const labels = compareLabels(a, b, { accepted, pairs, unmeasured });
   if (!labels.length) return { error: 'No label appears on both sides and could be measured, so nothing was compared' };
   const words = compareText(a, b).broken;
   const found = {
@@ -53,7 +54,7 @@ export function judge(a, b, { accepted = [], pairs = [], rules = parseRules() } 
     contrast: [...new Map([...a.contrast.failures, ...b.contrast.failures].map((f) => [`${f.text} ${f.fg} ${f.bg}`, f])).values()],
   };
   const moved = [a, b].filter((s) => s.finalUrl && new URL(s.finalUrl).host !== new URL(s.url).host).map((s) => `${s.url} led to ${s.finalUrl}`);
-  return { compared: labels.length, pairs: labels.map((l) => l.pair).filter(Boolean), accepted: labels.filter((l) => l.accepted).length, found, moved, failed: rules.some((r) => found[r].length) };
+  return { compared: labels.length, unmeasured, pairs: labels.map((l) => l.pair).filter(Boolean), accepted: labels.filter((l) => l.accepted).length, found, moved, failed: rules.some((r) => found[r].length) };
 }
 
 // Page text is untrusted: show it as plain text in Markdown tables.
@@ -76,6 +77,7 @@ export function markdown(results, rules, { theme = 'light', pairs = [] } = {}) {
     out.push(`### ${md(name)}: ${r.failed ? 'failed' : 'passed'}`, '',
       `${r.compared} labels compared: ${differences.length} different, ${r.accepted} accepted. Broken text: ${broken.length}. Below WCAG AA contrast: ${contrast.length}.`, '');
     for (const m of r.moved) out.push(`Check the address: ${md(m)}`, '');
+    if (r.unmeasured?.length) out.push(`Not measured, check by eye: ${r.unmeasured.slice(0, LIMIT).map(md).join(', ')}${r.unmeasured.length > LIMIT ? ` and ${r.unmeasured.length - LIMIT} more` : ''}.`, '');
     if (differences.length) {
       out.push(...table(['Label', ...labels], differences.map((l) => [md(l.text), look(l.a), look(l.b)])));
       const keep = { accepted: differences.slice(0, LIMIT).map(({ text, a, b }) => ({ text, reason: 'Say why', a, b })) };

@@ -453,3 +453,25 @@ test('two folders: files with the same name are compared, and nothing is left ou
   writeFileSync(join(dir, 'ios/shot.png'), ''); writeFileSync(join(dir, 'ios/shot.jpg'), '');
   assert.match(run('ios', 'android').stderr, /two files for the screen "shot"/);
 });
+
+test('a background with a gradient too faint to see is measured, a visible one is not', () => {
+  const text = (x, y) => y > 5 && y < 14 && x % 5 === 0;
+  const ramp = (step) => image((x, y) => (text(x, y) ? [47, 75, 82] : [240 + (x >> 2) % 5 * step, 250, 250]));
+  const faint = readColors(ramp(1), { x: 0, y: 0, w: 40, h: 20 });
+  assert.deepEqual(faint.fg.slice(0, 3), [47, 75, 82]);
+  assert.ok(distance(faint.bg, [242, 250, 250, 1]) < 1.5);
+  assert.equal(readColors(image((x, y) => (text(x, y) ? [47, 75, 82] : [255 - x * 4, 250, 250])), { x: 0, y: 0, w: 40, h: 20 }), null);
+});
+
+test('a label on both sides that could not be measured is listed', () => {
+  const [black, white] = [[0, 0, 0, 1], [255, 255, 255, 1]];
+  const ok = (text) => ({ text, fg: black, bg: white });
+  const no = (text) => ({ text, fg: null, bg: null });
+  const [a, b] = [{ text: [ok('Save'), no('Title'), no('30'), no('Only here'), no('Twice'), ok('Twice')] }, { text: [ok('Save'), ok('Title'), ok('30'), ok('Twice')] }];
+  const unmeasured = [];
+  assert.deepEqual(compareLabels(a, b, { unmeasured }).map((l) => l.text), ['Save', 'Twice']);
+  assert.deepEqual(unmeasured, ['Title']);
+  const result = judge({ ...a, contrast: { failures: [] } }, { ...b, contrast: { failures: [] } });
+  assert.equal(result.failed, false);
+  assert.match(markdown([{ name: 'Home', labels: ['web', 'iOS'], result }], []), /Not measured, check by eye: Title\./);
+});

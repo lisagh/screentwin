@@ -29,6 +29,7 @@ const load = (file) => {
   try { return scanImages([file]); } catch (e) { throw new Error(`Cannot read ${file}: ${(e.stderr?.toString().trim() || e.message).split('\n').at(-1)}`); }
 };
 const isFolder = (path) => existsSync(path) && statSync(path).isDirectory();
+const notMeasured = (xs) => `  not measured, check by eye: ${xs.map((w) => `"${w.slice(0, 60)}"`).join(', ')}`;
 const pct = (n) => (n === null ? 'n/a' : `${Math.round(n * 100)}%`);
 
 if ((cmd === 'ios' || cmd === 'image') && pos.length) {
@@ -69,9 +70,10 @@ if ((cmd === 'ios' || cmd === 'image') && pos.length) {
       const [x, y] = [load(a), load(b)];
       for (const [file, r] of [[a, x], [b, y]]) if (!Array.isArray(r?.text)) throw new Error(`${file} is not a saved ScreenTwin result`);
       const skipped = [];
-      const labels = compareLabels(x, y, { accepted, pairs, skipped });
+      const unmeasured = [];
+      const labels = compareLabels(x, y, { accepted, pairs, skipped, unmeasured });
       const { broken } = compareText(x, y);
-      return { name, matched: labels.length, different: labels.filter((l) => l.differs && !l.accepted).length, labels, skipped, broken };
+      return { name, matched: labels.length, different: labels.filter((l) => l.differs && !l.accepted).length, labels, skipped, unmeasured, broken };
     } catch (e) { return { name, error: e.message.split('\n')[0] }; }
   });
   if (screens.some((s) => s.error)) process.exitCode = 1;
@@ -84,26 +86,30 @@ if ((cmd === 'ios' || cmd === 'image') && pos.length) {
       console.log(`${state} ${s.name}  ${s.error ?? (s.matched ? `${s.matched} labels compared, ${s.different} different${accepted ? `, ${accepted} accepted` : ''}` : 'no label appears on both sides and could be measured')}`);
       for (const l of s.labels ?? []) if (l.differs && !l.accepted) console.log(`  DIFFERENT "${l.text}"  ${l.a.fg} on ${l.a.bg}  |  ${l.b.fg} on ${l.b.bg}`);
       for (const w of s.skipped ?? []) console.log(`  not compared: "${w}" is much larger on one side, so it may be a different part of the screen`);
+      if (s.unmeasured?.length) console.log(notMeasured(s.unmeasured));
       for (const w of broken) console.log(`  BROKEN TEXT "${w}"`);
     }
     for (const [dir, xs] of [[pos[0], files.onlyInA], [pos[1], files.onlyInB]]) if (xs.length) console.log(`only in ${dir}, not compared: ${xs.join(', ')}`);
     const count = (f) => screens.filter(f).length;
     const [none, unread] = [count((s) => !s.error && !s.matched), count((s) => s.error)];
-    console.log(`${screens.length} screens in both folders: ${count((s) => s.different || s.broken?.a.length || s.broken?.b.length)} with differences${none ? `, ${none} with no matching label` : ''}${unread ? `, ${unread} not read` : ''}`);
+    const missed = screens.reduce((n, s) => n + (s.unmeasured?.length ?? 0), 0);
+    console.log(`${screens.length} screens in both folders: ${count((s) => s.different || s.broken?.a.length || s.broken?.b.length)} with differences${none ? `, ${none} with no matching label` : ''}${unread ? `, ${unread} not read` : ''}${missed ? `. ${missed} labels could not be measured` : ''}`);
   }
 } else if (cmd === 'compare' && pos[1]) {
   const [a, b] = pos.slice(0, 2).map(load);
   const { accepted, pairs } = settings(opts.accepted);
   const skipped = [];
-  const labels = compareLabels(a, b, { accepted, pairs, skipped });
+  const unmeasured = [];
+  const labels = compareLabels(a, b, { accepted, pairs, skipped, unmeasured });
   const words = compareText(a, b);
   const r = compareScans(a, b);
-  if (opts.json) console.log(JSON.stringify({ matched: labels.length, different: labels.filter((l) => l.differs && !l.accepted).length, labels, skipped, words, overall: r }, null, 1));
+  if (opts.json) console.log(JSON.stringify({ matched: labels.length, different: labels.filter((l) => l.differs && !l.accepted).length, labels, skipped, unmeasured, words, overall: r }, null, 1));
   else {
     const open = labels.filter((l) => l.differs && !l.accepted);
     console.log(`${labels.length} labels appear on both sides and could be measured: ${open.length} different, ${labels.filter((l) => l.accepted).length} accepted, ${labels.filter((l) => !l.differs).length} the same`);
     for (const l of labels) console.log(`  ${l.accepted ? 'accepted ' : l.differs ? 'DIFFERENT' : 'same     '} "${l.text}"  ${l.a.fg} on ${l.a.bg}  |  ${l.b.fg} on ${l.b.bg}${l.accepted ? `  (${l.accepted})` : ''}`);
     for (const s of skipped) console.log(`  not compared: "${s}" is much larger on one side, so it may be a different part of the screen`);
+    if (unmeasured.length) console.log(notMeasured(unmeasured));
     for (const p of pairs) if (!labels.some((l) => l.pair === p)) console.log(`  not compared: the pair "${p[0]}" and "${p[1]}"`);
     for (const [side, xs] of [['first', words.broken.a], ['second', words.broken.b]]) for (const w of xs) console.log(`  BROKEN TEXT on the ${side} side: "${w}"`);
     for (const [side, xs] of [['first', words.onlyInA], ['second', words.onlyInB]]) if (xs.length) console.log(`  words only on the ${side} side: ${xs.slice(0, 12).map((w) => `"${w.slice(0, 40)}"`).join(', ')}${xs.length > 12 ? ` and ${xs.length - 12} more` : ''}`);
@@ -159,6 +165,7 @@ if ((cmd === 'ios' || cmd === 'image') && pos.length) {
       results.push({ name: page.name, labels: two.map((s) => s.label), result });
       console.log(`${result.error ? 'NOT CHECKED' : result.failed ? 'FAILED     ' : 'passed     '} ${page.name}  ${result.error ?? `${result.compared} labels compared, ${result.found.differences.length} different, ${result.accepted} accepted, ${result.found['broken-text'].length} broken, ${result.found.contrast.length} low contrast`}`);
       for (const l of result.found?.differences ?? []) console.log(`  DIFFERENT "${l.text}"  ${l.a.fg} on ${l.a.bg}  |  ${l.b.fg} on ${l.b.bg}`);
+      if (result.unmeasured?.length) console.log(notMeasured(result.unmeasured));
       for (const t of result.found?.['broken-text'] ?? []) console.log(`  BROKEN TEXT "${t}"`);
     }
   } finally { for (const d of Object.values(devices)) d.close(); }

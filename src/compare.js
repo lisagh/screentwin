@@ -57,8 +57,9 @@ export function compareText(a, b) {
 // `accepted` lists differences the team decided to keep. They count only while the colours stay the same.
 // Two screenshots also give the size of the letters. The same word in a very different size, such as a page title
 // and a menu item, is probably not the same element, so it goes to `skipped` instead.
+// Labels on both sides that could not be measured on one of them go to `unmeasured`, so they are not mistaken for a match.
 // `pairs` lists labels that do the same job in other words, such as "Sign in with Google" and "Continue with Google".
-export function compareLabels(a, b, { threshold = VISIBLE, accepted = [], pairs = [], skipped = [] } = {}) {
+export function compareLabels(a, b, { threshold = VISIBLE, accepted = [], pairs = [], skipped = [], unmeasured = [] } = {}) {
   const group = (scan) => {
     const m = new Map();
     for (const t of scan.text) {
@@ -99,5 +100,8 @@ export function compareLabels(a, b, { threshold = VISIBLE, accepted = [], pairs 
     const [k, l] = pair.map(key);
     return [[k, l], [l, k]].filter(([x, y]) => x !== y && both(x, y)).map(([x, y]) => match(x, y, pair));
   });
+  const texts = (scan) => new Map(scan.text.filter((t) => !/^\d*$/.test(key(t.text))).map((t) => [key(t.text), t.text]));
+  const [ta, tb] = [texts(a), texts(b)];
+  for (const [k, text] of ta) if (tb.has(k) && !both(k, k)) unmeasured.push(text);
   return [...[...first.keys()].filter((k) => both(k, k)).map((k) => match(k, k)), ...paired].filter(Boolean);
 }

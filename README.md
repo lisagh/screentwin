@@ -253,7 +253,7 @@ ScreenTwin has no server and uploads nothing. In GitHub Actions, the results are
 
 ## Limits
 
-- Text over images, gradients and some layered backgrounds is reported as "not measured".
+- Text over images, visible gradients and some layered backgrounds is not measured. If such a label is on both sides, the result lists it as "not measured", so check it by eye. A gradient too faint to see is treated as one color.
 - Every background is checked against a screenshot. If they disagree, the item is not measured.
 - It sees what is on the page when it loads, up to six screens down, signed out.
 - A phone-size browser is not a native app.
