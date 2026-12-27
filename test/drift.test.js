@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { contrast, parseHex, distance } from '../src/color.js';
 import { parseNodes, scanAndroid } from '../src/android.js';
-import { readColors } from '../src/pixels.js';
+import { readColors, samePicture } from '../src/pixels.js';
 import { compareColors, compareLabels, compareText, fontBase } from '../src/compare.js';
 import { joinLines, scanImages } from '../src/image.js';
 import { scanSource } from '../src/source.js';
@@ -404,4 +404,17 @@ test('screenshots: the same word in a very different size is not compared', () =
   // A small size difference, or no size, does not stop the comparison.
   assert.equal(run([t('Save', 0.024, black)], [t('Save', 0.02, gray)]).labels[0].differs, true);
   assert.equal(run([t('Save', undefined, black)], [t('Save', 0.02, gray)]).labels[0].differs, true);
+});
+
+test('the home screen is recognised, also with another clock or a new icon, and an app is not', () => {
+  const picture = (paint) => {
+    const png = new PNG({ width: 100, height: 200 });
+    for (let y = 0; y < 200; y++) for (let x = 0; x < 100; x++) png.data.set([...paint(x, y), 255], (y * 100 + x) * 4);
+    return png;
+  };
+  const home = (x, y) => [x * 2, y, 200];
+  assert.equal(samePicture(picture(home), picture(home)), true);
+  assert.equal(samePicture(picture(home), picture((x, y) => (y < 8 || (x < 20 && y > 40 && y < 60) ? [255, 255, 255] : home(x, y)))), true);
+  assert.equal(samePicture(picture(home), picture((x, y) => (y < 8 ? home(x, y) : [255, 255, 255]))), false);
+  assert.equal(samePicture(picture(home), new PNG({ width: 200, height: 100 })), false);
 });

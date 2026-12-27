@@ -1,9 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PNG } from 'pngjs';
 import { capture, findAdb } from './capture.js';
 import { scanAndroid } from './android.js';
 import { captureIos, scanImages } from './image.js';
+import { samePicture } from './pixels.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const exec = (cmd, args, timeout = 120000) => {
@@ -89,6 +92,17 @@ export function iosDevice(path, { theme } = {}) {
   if (!phone) throw new Error('No iPhone Simulator was found.');
   const id = phone.udid;
   let before;
+  let home;
+  // A slow Simulator still shows the home screen for a while after it is told to open the app.
+  const homeScreen = async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'screentwin-'));
+    const shoot = () => readFileSync(captureIos(join(dir, 'home'), { device: id }));
+    try {
+      sim('launch', id, 'com.apple.springboard');
+      await still(shoot);
+      return PNG.sync.read(shoot());
+    } catch { return null; } finally { rmSync(dir, { recursive: true, force: true }); }
+  };
   const close = () => {
     if (['light', 'dark'].includes(before)) sim('ui', id, 'appearance', before);
     if (phone.state !== 'Booted') sim('shutdown', id);
@@ -101,6 +115,7 @@ export function iosDevice(path, { theme } = {}) {
   return {
     async scan(link, prefix) {
       try { sim('terminate', id, app); } catch { /* it was not running */ }
+      if (home === undefined) home = await homeScreen();
       if (link) {
         // Without this, iOS first asks whether to open the app, and that question would be measured instead.
         sim('spawn', id, 'defaults', 'write', 'com.apple.launchservices.schemeapproval', `com.apple.CoreSimulator.CoreSimulatorBridge-->${link.split(':')[0]}`, app);
@@ -110,6 +125,7 @@ export function iosDevice(path, { theme } = {}) {
       return measured(async () => {
         await still(() => readFileSync(captureIos(prefix, { device: id })));
         if (!sim('spawn', id, 'launchctl', 'list').toString().includes(`UIKitApplication:${app}[`)) throw new Error('The iOS app is not running. It may have stopped, or another app opened the link.');
+        if (home && samePicture(home, PNG.sync.read(readFileSync(`${prefix}.png`)))) throw new Error('The iOS app did not open within 60 seconds. The Simulator still shows its home screen.');
         return { ...scanImages([`${prefix}.png`], { platform: 'ios', app }), device: phone.name };
       });
     },

@@ -36,6 +36,17 @@ export function readColors(png, { x, y, w, h }) {
   return explained / px.length > 0.97 ? { fg, bg } : null;
 }
 
+// True when two screenshots show nearly the same picture. A changed clock or a new icon does not matter.
+export function samePicture(a, b) {
+  if (a.width !== b.width || a.height !== b.height) return false;
+  let [same, all] = [0, 0];
+  for (let k = 0; k < a.data.length; k += 4 * 7) {
+    all++;
+    if ([0, 1, 2].every((i) => Math.abs(a.data[k + i] - b.data[k + i]) < 9)) same++;
+  }
+  return same / all > 0.9;
+}
+
 const pixel = (png, i, j) => { const k = (j * png.width + i) * 4; return [png.data[k], png.data[k + 1], png.data[k + 2], 1]; };
 
 // A box around a filled button includes the page behind its rounded corners. Cut the ends off so
