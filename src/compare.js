@@ -55,8 +55,10 @@ export function compareText(a, b) {
 // The strongest evidence: the same words, shown in visibly different colours.
 // A label shown several times matches if any of its versions looks the same on the other side.
 // `accepted` lists differences the team decided to keep. They count only while the colours stay the same.
+// Two screenshots also give the size of the letters. The same word in a very different size, such as a page title
+// and a menu item, is probably not the same element, so it goes to `skipped` instead.
 // `pairs` lists labels that do the same job in other words, such as "Sign in with Google" and "Continue with Google".
-export function compareLabels(a, b, { threshold = VISIBLE, accepted = [], pairs = [] } = {}) {
+export function compareLabels(a, b, { threshold = VISIBLE, accepted = [], pairs = [], skipped = [] } = {}) {
   const group = (scan) => {
     const m = new Map();
     for (const t of scan.text) {
@@ -79,12 +81,14 @@ export function compareLabels(a, b, { threshold = VISIBLE, accepted = [], pairs 
     return new Map([...own, ...found]);
   };
   const gap = (t, o) => Math.max(distance(t.fg, o.fg), distance(t.bg, o.bg));
+  const alike = (t, o) => !t.letters || !o.letters || Math.max(t.letters / o.letters, o.letters / t.letters) < 1.5;
   const look = (t) => ({ fg: toHex(t.fg), bg: toHex(t.bg) });
   const same = (x, y) => x.fg === y.fg && x.bg === y.bg;
   const [ga, gb] = [group(a), group(b)];
   const [first, other] = [dropIcons(a, ga, gb), dropIcons(b, gb, ga)];
   const match = (k, l, pair) => {
-    const [t, o] = first.get(k).flatMap((x) => other.get(l).map((y) => [x, y])).sort((p, q) => gap(...p) - gap(...q))[0];
+    const [t, o] = first.get(k).flatMap((x) => other.get(l).map((y) => [x, y])).filter((p) => alike(...p)).sort((p, q) => gap(...p) - gap(...q))[0] ?? [];
+    if (!t) { skipped.push(first.get(k)[0].text); return null; }
     const r = { text: pair ? `${t.text} / ${o.text}` : t.text, a: look(t), b: look(o), differs: gap(t, o) > threshold, ...(pair && { pair }) };
     const note = r.differs && accepted.find((x) => key(x.text) === key(r.text) && same(x.a, r.a) && same(x.b, r.b));
     return note ? { ...r, accepted: note.reason || 'no reason given' } : r;
@@ -95,5 +99,5 @@ export function compareLabels(a, b, { threshold = VISIBLE, accepted = [], pairs 
     const [k, l] = pair.map(key);
     return [[k, l], [l, k]].filter(([x, y]) => x !== y && both(x, y)).map(([x, y]) => match(x, y, pair));
   });
-  return [...[...first.keys()].filter((k) => both(k, k)).map((k) => match(k, k)), ...paired];
+  return [...[...first.keys()].filter((k) => both(k, k)).map((k) => match(k, k)), ...paired].filter(Boolean);
 }

@@ -10,7 +10,7 @@ import { contrast, parseHex, distance } from '../src/color.js';
 import { parseNodes, scanAndroid } from '../src/android.js';
 import { readColors } from '../src/pixels.js';
 import { compareColors, compareLabels, compareText, fontBase } from '../src/compare.js';
-import { scanImages } from '../src/image.js';
+import { joinLines, scanImages } from '../src/image.js';
 import { scanSource } from '../src/source.js';
 import { planInit, writeInit } from '../src/init.js';
 import { pickIphone, shellQuote } from '../src/device.js';
@@ -375,4 +375,33 @@ test('compare reads screenshots directly, alone or next to a saved result', { sk
   assert.equal(run(blue, blue).different, 0);
   assert.equal(run(join(dir, 'blue.json'), green).different, 1);
   assert.throws(() => execFileSync(process.execPath, [cli, 'compare', blue, join(dir, 'none.png')], { stdio: 'pipe' }), /Cannot find/);
+});
+
+test('screenshots: a wrapped sentence is one label, separate labels stay separate', () => {
+  const [black, gray, white] = [[20, 20, 20, 1], [90, 90, 90, 1], [255, 255, 255, 1]];
+  const t = (text, x, y, fg = gray) => ({ text, x, y, w: text.length * 10, h: 30, fg, bg: white });
+  const read = (...xs) => joinLines(xs).map((l) => l.text);
+  assert.deepEqual(read(t('Allow agents to read and update', 70, 100), t('memory.', 72, 142)), ['Allow agents to read and update memory.']);
+  assert.deepEqual(read(t('Holds updates for', 70, 100), t('review instead of applying', 70, 142), t('automatically.', 70, 184)), ['Holds updates for review instead of applying automatically.']);
+  assert.deepEqual(read(t('Home', 70, 100), t('Search', 70, 142)), ['Home', 'Search']); // starts in upper case
+  assert.deepEqual(read(t('home', 70, 100), t('search', 70, 170)), ['home', 'search']); // too far apart
+  assert.deepEqual(read(t('Title', 70, 100, black), t('subtitle', 70, 142)), ['Title', 'subtitle']); // other colour
+  assert.deepEqual(read(t('First sentence.', 70, 100), t('memory', 70, 142)), ['First sentence.', 'memory']);
+  assert.deepEqual(read(t('Left column', 70, 100), t('right column', 400, 142)), ['Left column', 'right column']);
+  const [joined] = joinLines([t('Allow agents to read and update', 70, 100), t('memory.', 72, 142)]);
+  assert.deepEqual([joined.x, joined.y, joined.w, joined.h], [70, 100, 310, 72]);
+});
+
+test('screenshots: the same word in a very different size is not compared', () => {
+  const [black, gray] = [[0, 0, 0, 1], [90, 90, 90, 1]];
+  const t = (text, letters, fg) => ({ text, letters, fg, bg: [255, 255, 255, 1] });
+  const run = (a, b) => { const skipped = []; return { labels: compareLabels({ text: a }, { text: b }, { skipped }), skipped }; };
+  const title = run([t('Memory', 0.04, black)], [t('Memory', 0.02, gray)]);
+  assert.deepEqual([title.labels, title.skipped], [[], ['Memory']]);
+  // With two versions, the one of the same size is used, even when the other has the same colour.
+  const both = run([t('Memory', 0.04, black)], [t('Memory', 0.02, black), t('Memory', 0.041, gray)]);
+  assert.deepEqual([both.labels.length, both.labels[0].differs, both.skipped], [1, true, []]);
+  // A small size difference, or no size, does not stop the comparison.
+  assert.equal(run([t('Save', 0.024, black)], [t('Save', 0.02, gray)]).labels[0].differs, true);
+  assert.equal(run([t('Save', undefined, black)], [t('Save', 0.02, gray)]).labels[0].differs, true);
 });

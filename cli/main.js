@@ -60,14 +60,16 @@ if ((cmd === 'ios' || cmd === 'image') && pos.length) {
 } else if (cmd === 'compare' && pos[1]) {
   const [a, b] = pos.slice(0, 2).map(load);
   const { accepted, pairs } = settings(opts.accepted);
-  const labels = compareLabels(a, b, { accepted, pairs });
+  const skipped = [];
+  const labels = compareLabels(a, b, { accepted, pairs, skipped });
   const words = compareText(a, b);
   const r = compareScans(a, b);
-  if (opts.json) console.log(JSON.stringify({ matched: labels.length, different: labels.filter((l) => l.differs && !l.accepted).length, labels, words, overall: r }, null, 1));
+  if (opts.json) console.log(JSON.stringify({ matched: labels.length, different: labels.filter((l) => l.differs && !l.accepted).length, labels, skipped, words, overall: r }, null, 1));
   else {
     const open = labels.filter((l) => l.differs && !l.accepted);
     console.log(`${labels.length} labels appear on both sides and could be measured: ${open.length} different, ${labels.filter((l) => l.accepted).length} accepted, ${labels.filter((l) => !l.differs).length} the same`);
     for (const l of labels) console.log(`  ${l.accepted ? 'accepted ' : l.differs ? 'DIFFERENT' : 'same     '} "${l.text}"  ${l.a.fg} on ${l.a.bg}  |  ${l.b.fg} on ${l.b.bg}${l.accepted ? `  (${l.accepted})` : ''}`);
+    for (const s of skipped) console.log(`  not compared: "${s}" is much larger on one side, so it may be a different part of the screen`);
     for (const p of pairs) if (!labels.some((l) => l.pair === p)) console.log(`  not compared: the pair "${p[0]}" and "${p[1]}"`);
     for (const [side, xs] of [['first', words.broken.a], ['second', words.broken.b]]) for (const w of xs) console.log(`  BROKEN TEXT on the ${side} side: "${w}"`);
     for (const [side, xs] of [['first', words.onlyInA], ['second', words.onlyInB]]) if (xs.length) console.log(`  words only on the ${side} side: ${xs.slice(0, 12).map((w) => `"${w.slice(0, 40)}"`).join(', ')}${xs.length > 12 ? ` and ${xs.length - 12} more` : ''}`);
