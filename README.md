@@ -6,7 +6,7 @@ ScreenTwin is a free, open-source tool that checks whether your website and your
 
 This is a real result: a pull request changed the brand color, but one phone style still had the old one. [See the pull request that fails on purpose](https://github.com/lisagh/screentwin-example/pull/1), or [add the check to your own project](#check-every-pull-request).
 
-Version 0.4.1 covers web pages at desktop and phone sizes, Android screens, iOS Simulator screens, screenshots and source code.
+Version 0.4.2 covers web pages at desktop and phone sizes, Android screens, iOS Simulator screens, screenshots and source code.
 
 ## When to use it
 
@@ -58,7 +58,7 @@ Differences you decide to keep go in `.screentwin.json` in your project. They ar
 ScreenTwin can add a short rule to your project's `AGENTS.md` and `CLAUDE.md`, so that an AI assistant checks the screens after it changes a shared color:
 
 ```bash
-node cli/screentwin.js init path/to/project --web https://example.com --android com.example.app
+npx screentwin init path/to/project --web https://example.com --android com.example.app
 ```
 
 It shows the rule and the files first, and changes them only when you add `--write`. Running it again updates the same section. To undo it, delete the section between the two `screentwin` markers.
@@ -83,7 +83,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: npm ci
       - run: npm start &
-      - uses: lisagh/screentwin@v0.4.1
+      - uses: lisagh/screentwin@v0.4.2
         with:
           pages: |
             Home: http://localhost:3000/
@@ -107,7 +107,7 @@ These two jobs go in the same workflow file. Change the build steps to match you
     steps:
       - uses: actions/checkout@v7
       - run: ./gradlew assembleDebug
-      - uses: lisagh/screentwin@v0.4.1
+      - uses: lisagh/screentwin@v0.4.2
         with:
           android-app: app/build/outputs/apk/debug/app-debug.apk
           pages: |
@@ -117,7 +117,7 @@ These two jobs go in the same workflow file. Change the build steps to match you
     steps:
       - uses: actions/checkout@v7
       - run: xcodebuild -scheme MyApp -sdk iphonesimulator -derivedDataPath build build
-      - uses: lisagh/screentwin@v0.4.1
+      - uses: lisagh/screentwin@v0.4.2
         with:
           ios-app: build/Build/Products/Debug-iphonesimulator/MyApp.app
           pages: |
@@ -162,22 +162,27 @@ It never guesses pairs. If a pair is not found on any page, the result says so.
 
 ## Use it from the command line
 
-Needs Node 20 or later and Google Chrome.
+Compare two screenshots, for example the same screen on iOS and Android. This needs Node 20 or later and a Mac with Xcode's command line tools:
 
 ```bash
-npm install
-node cli/screentwin.js scan https://example.com --viewport desktop --out results/desktop.json
-node cli/screentwin.js scan https://example.com --viewport phone --out results/phone.json
-node cli/screentwin.js compare results/desktop.json results/phone.json
-node cli/screentwin.js scan https://example.com --theme dark --out results/dark.json
-node cli/screentwin.js report Example=results/desktop.json,results/phone.json --out results/report.html
-node cli/screentwin.js capture results/home --app com.example.app
-node cli/screentwin.js android results/home --out results/android.json
-node cli/screentwin.js ios results/iphone --out results/ios.json
-node cli/screentwin.js image real-iphone.png --out results/ios.json
-node cli/screentwin.js compare iphone.png android.png
-node cli/screentwin.js source ./src --tokens theme.js
-node cli/screentwin.js check "Home: https://example.com"
+npx screentwin compare ios.png android.png
+```
+
+The first time, `npx` asks before it downloads ScreenTwin from npm. Checking a website also needs Google Chrome. All commands:
+
+```bash
+npx screentwin scan https://example.com --viewport desktop --out results/desktop.json
+npx screentwin scan https://example.com --viewport phone --out results/phone.json
+npx screentwin compare results/desktop.json results/phone.json
+npx screentwin scan https://example.com --theme dark --out results/dark.json
+npx screentwin report Example=results/desktop.json,results/phone.json --out results/report.html
+npx screentwin capture results/home --app com.example.app
+npx screentwin android results/home --out results/android.json
+npx screentwin ios results/iphone --out results/ios.json
+npx screentwin image real-iphone.png --out results/ios.json
+npx screentwin compare iphone.png android.png
+npx screentwin source ./src --tokens theme.js
+npx screentwin check "Home: https://example.com"
 ```
 
 `compare` takes saved results, screenshots, or one of each, such as `compare results/phone.json iphone.png`. Reading screenshots needs a Mac.

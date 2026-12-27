@@ -1,12 +1,34 @@
 {
   "name": "screentwin",
-  "version": "0.4.1",
-  "private": true,
-  "description": "Measures whether one product keeps the same visual language on the web, iOS and Android.",
+  "version": "0.4.2",
+  "description": "Checks whether your website and your iOS and Android apps show the same labels in the same colors. Compares pages, app screens and screenshots.",
+  "keywords": [
+    "design-system",
+    "design-tokens",
+    "cross-platform",
+    "color",
+    "ui-testing",
+    "screenshot",
+    "ios",
+    "android",
+    "react-native",
+    "flutter"
+  ],
+  "homepage": "https://github.com/lisagh/screentwin#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lisagh/screentwin.git"
+  },
+  "bugs": "https://github.com/lisagh/screentwin/issues",
   "type": "module",
   "bin": {
     "screentwin": "cli/screentwin.js"
   },
+  "files": [
+    "cli",
+    "src",
+    "NOTICE"
+  ],
   "scripts": {
     "test": "node --test test/*.test.js"
   },
