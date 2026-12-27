@@ -67,6 +67,25 @@ export async function scan(url, { viewport = 'desktop', theme = 'light', screens
   }
 }
 
+// A picture of a page in a window as large as the design, so that a page that scrolls inside a smaller area shows all of it.
+export async function shootPage(url, file, { width, height, theme = 'light' }) {
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const phone = width < 600 && { isMobile: true, hasTouch: true };
+    const context = await browser.newContext({ viewport: { width, height }, ...phone, deviceScaleFactor: 2, locale: 'en-US', reducedMotion: 'reduce', colorScheme: theme });
+    const page = await context.newPage();
+    const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    if (response?.status() >= 400) throw new Error(`${url} answered HTTP ${response.status()}`);
+    await page.waitForLoadState('networkidle', { timeout: 12000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    if (!await settled(page)) throw new Error('The page showed no readable text within 25 seconds.');
+    await page.screenshot({ path: file });
+    return { below: await page.evaluate(() => Math.max(0, Math.round(document.documentElement.scrollHeight - innerHeight))) };
+  } finally {
+    await browser.close();
+  }
+}
+
 // The background worked out from CSS must also be what the screenshot shows around the text.
 export function confirmBackgrounds(items, png, scale) {
   for (const t of items) {

@@ -15,6 +15,7 @@ import { scanSource } from '../src/source.js';
 import { planInit, writeInit } from '../src/init.js';
 import { pickIphone, shellQuote } from '../src/device.js';
 import { frontWindow } from '../src/capture.js';
+import { compareSizes, designScale, shotScale } from '../src/design.js';
 import { parsePages, parseRules, readSettings, sides, judge, markdown, annotation } from '../src/check.js';
 import { scan, confirmBackgrounds } from '../src/scan.js';
 
@@ -474,4 +475,44 @@ test('a label on both sides that could not be measured is listed', () => {
   const result = judge({ ...a, contrast: { failures: [] } }, { ...b, contrast: { failures: [] } });
   assert.equal(result.failed, false);
   assert.match(markdown([{ name: 'Home', labels: ['web', 'iOS'], result }], []), /Not measured, check by eye: Title\./);
+});
+
+test('design: text size is compared in points, and only for the same line of words', () => {
+  const label = (text, w, h, more) => ({ text, ink: { w, h }, ...more });
+  const design = { text: [label('Settings', 60, 12), label('Calm', 30, 10), label('Party', 80, 12), label('One two three', 50, 12, { line: 'One two' }), label('42', 10, 10), label('Only here', 9, 9)] };
+  const built = { text: [label('Settings', 127.5, 25.5), label('Calm', 61, 21), label('Party', 180, 33), label('One two three', 80, 24, { line: 'One' }), label('42', 40, 40)] };
+  const { sizes, overall } = compareSizes(design, built, { a: 1, b: 2 });
+  assert.deepEqual(sizes.map((s) => [s.text, s.differs]), [['Settings', true], ['Calm', false]]);
+  assert.ok(Math.abs(sizes[0].change - 0.0625) < 0.001);
+  assert.equal(overall, null);
+  const words = ['Home', 'Search', 'Profile', 'Settings', 'Log out'];
+  const all = (k) => ({ text: words.map((w) => label(w, 60 * k, 12 * k)) });
+  assert.ok(Math.abs(compareSizes(all(1), all(1.14)).overall - 0.14) < 0.001);
+});
+
+test('design: the scale comes from the option, the file name or the width of the screenshot', () => {
+  assert.deepEqual([designScale('home.png'), designScale('home@2x.png'), designScale('home@2x.png', '3')], [1, 2, 3]);
+  assert.throws(() => designScale('home.png', 'big'), /scale/);
+  assert.deepEqual([shotScale(1206, 402), shotScale(1179, 402), shotScale(1080, 412)], [3, 3, null]);
+});
+
+test('design: a page is compared with a design export, colours and text size', { skip: process.platform !== 'darwin' && 'needs macOS' }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'screentwin-test-'));
+  const page = (name, settings, save) => {
+    const file = join(dir, `${name}.html`);
+    writeFileSync(file, `<!doctype html><meta name="viewport" content="width=device-width"><body style="margin:0;font:16px Arial"><div style="height:100vh;overflow:auto;background:#fff"><p style="margin:40px 20px;${settings}">Settings</p><p style="margin:40px 20px">Notifications</p><p style="margin:900px 20px 40px;${save}">Save changes</p></div>`);
+    return pathToFileURL(file).href;
+  };
+  const cli = new URL('../cli/screentwin.js', import.meta.url).pathname;
+  const run = (...a) => { const r = spawnSync(process.execPath, [cli, 'compare', '--design', ...a], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout; };
+  const blank = new PNG({ width: 400, height: 1200 }); blank.data.fill(255);
+  writeFileSync(join(dir, 'blank.png'), PNG.sync.write(blank));
+  const good = page('good', '', '');
+  run(join(dir, 'blank.png'), good, '--screenshot', join(dir, 'design@2x'));
+  const design = join(dir, 'design@2x.png');
+  assert.match(run(design, good), /3 labels appear on both sides and could be measured: 0 different[^]*text size: 3 labels compared, 0 different/);
+  const out = run(design, page('bad', 'font-size:17px', 'color:#c00'));
+  assert.match(out, /at 400 x 1200/);
+  assert.match(out, /DIFFERENT "Save changes"/);
+  assert.match(out, /text size: 3 labels compared, 1 different\n  DIFFERENT SIZE "Settings"  about [567]% larger/);
 });

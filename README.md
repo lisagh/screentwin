@@ -206,6 +206,23 @@ It lists the differences on each screen, and the files that have no partner in t
 
 ScreenTwin does not tap through an app by itself. If your UI tests already open your screens, let them save the screenshots.
 
+### Compare a design with the finished page
+
+Export a frame from Figma, or any other design tool, as a PNG. Then give its file and the address of the page:
+
+```bash
+npx screentwin compare --design home.png https://example.com
+```
+
+It opens the page in a window as large as the design, and compares labels with the same words: their colors, and the size of their text. For a mobile app, give a screenshot instead of an address. This needs a Mac.
+
+- If you exported the design at 2x, add `--scale 2`. A file name such as `home@2x.png` is enough.
+- Text size is compared only here, because iOS and Android use different fonts. It finds changes of about 4% or more, such as 17 px instead of 16 px.
+- A different font, weight or letter spacing also changes the width of the words, so it can be reported as a different size.
+- Placeholder text that is not on the page is not compared. Spacing is not checked.
+- A design often shows a chosen option that the page does not have when it opens. That is reported as a different color. To check that state, open it yourself and give a screenshot.
+- A section that fills the window, such as a full-height header, becomes as tall as the design.
+
 ## What it checks
 
 | Check | How |

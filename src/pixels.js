@@ -68,6 +68,25 @@ export function labelBox(png, { x, y, w, h }) {
   return r - l - 2 * cut > 4 ? { x: l + cut, y: t, w: r - l - 2 * cut, h: b - t } : null;
 }
 
+// Width and height of the letters themselves, in pixels. An edge can lie inside a pixel, which shows as a paler pixel.
+export function inkSize(png, { x, y, w, h }, { fg, bg }) {
+  const full = distance(fg, bg);
+  const [cols, rows] = [new Array(w).fill(0), new Array(h).fill(0)];
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      if (x + i < 0 || y + j < 0 || x + i >= png.width || y + j >= png.height) continue;
+      const ink = Math.min(1, distance(pixel(png, x + i, y + j), bg) / full);
+      cols[i] = Math.max(cols[i], ink); rows[j] = Math.max(rows[j], ink);
+    }
+  }
+  const length = (xs) => {
+    const [first, last] = [xs.findIndex((v) => v > 0.25), xs.findLastIndex((v) => v > 0.25)];
+    return first < 0 ? 0 : first === last ? xs[first] : last - first - 1 + xs[first] + xs[last];
+  };
+  const size = { w: length(cols), h: length(rows) };
+  return size.w && size.h ? size : null;
+}
+
 // Height of one line of letters, or null if the shape is too narrow or too wide to be `chars` letters.
 // This separates words from an icon that only has a description.
 export function textLineHeight(png, { x, y, w, h }, { fg, bg }, chars) {
