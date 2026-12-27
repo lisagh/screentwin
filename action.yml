@@ -1,5 +1,5 @@
 name: ScreenTwin
-description: Checks that the same labels keep the same colors on your website and in your Android and iOS apps.
+description: Checks that your website and your iOS and Android apps show the same labels in the same colors. Free and open source.
 author: Lisha Chen
 branding:
   icon: check-square

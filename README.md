@@ -6,7 +6,7 @@ Checks that your website and your iOS and Android apps still match: the same lab
 
 This is a real result: a pull request changed the brand color, but one phone style still had the old one. [See the pull request that fails on purpose](https://github.com/lisagh/screentwin-example/pull/1), or [add the check to your own project](#check-every-pull-request).
 
-Version 0.3.0 covers web pages at desktop and phone sizes, Android screens, iOS Simulator screens, screenshots and source code.
+Version 0.4.0 covers web pages at desktop and phone sizes, Android screens, iOS Simulator screens, screenshots and source code.
 
 ## Example
 
@@ -71,7 +71,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: npm ci
       - run: npm start &
-      - uses: lisagh/screentwin@v0.3.0
+      - uses: lisagh/screentwin@v0.4.0
         with:
           pages: |
             Home: http://localhost:3000/
@@ -95,7 +95,7 @@ These two jobs go in the same workflow file. Change the build steps to match you
     steps:
       - uses: actions/checkout@v7
       - run: ./gradlew assembleDebug
-      - uses: lisagh/screentwin@main
+      - uses: lisagh/screentwin@v0.4.0
         with:
           android-app: app/build/outputs/apk/debug/app-debug.apk
           pages: |
@@ -105,7 +105,7 @@ These two jobs go in the same workflow file. Change the build steps to match you
     steps:
       - uses: actions/checkout@v7
       - run: xcodebuild -scheme MyApp -sdk iphonesimulator -derivedDataPath build build
-      - uses: lisagh/screentwin@main
+      - uses: lisagh/screentwin@v0.4.0
         with:
           ios-app: build/Build/Products/Debug-iphonesimulator/MyApp.app
           pages: |
@@ -126,7 +126,7 @@ The results appear on the run's summary page. The last step keeps the screenshot
 | `android-api-level` | `35` | Android version of the emulator |
 | `fail-on` | `differences,broken-text` | Any of `differences`, `broken-text` and `contrast`, or `none` to report without failing |
 | `viewport` | `desktop` for two sites, `phone` for an app | Browser size, when a line compares two things |
-| `theme` | none | `light` or `dark`, for the pages and the app. Without it, pages are light and the device keeps its own setting. Not in v0.3.0: use `@main` until the next release |
+| `theme` | none | `light` or `dark`, for the pages and the app. Without it, pages are light and the device keeps its own setting |
 | `accepted` | `.screentwin.json` | File with the differences you decided to keep, and [labels to pair](#labels-with-different-words). The summary shows the text to paste for a difference |
 | `results` | `screentwin-results` | Folder for measurements and screenshots |
 
@@ -146,7 +146,7 @@ ScreenTwin compares labels that have the same words. If a button says "Sign in w
 }
 ```
 
-It never guesses pairs. If a pair is not found on any page, the result says so. Like `theme`, this is not in v0.3.0 yet.
+It never guesses pairs. If a pair is not found on any page, the result says so.
 
 ## Use it from the command line
 
