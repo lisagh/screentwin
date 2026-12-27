@@ -1,12 +1,24 @@
 # ScreenTwin
 
-Checks that your website and your iOS and Android apps still match: the same labels, in the same colors, with no broken text.
+ScreenTwin is a free, open-source tool that checks whether your website and your iOS and Android apps show the same labels in the same colors.
 
 ![ScreenTwin compares a login page on desktop and phone. The "Log in" button is blue (#1a4fa0) on desktop but still green (#1f6f43) on phone, so the check fails.](docs/result.png)
 
 This is a real result: a pull request changed the brand color, but one phone style still had the old one. [See the pull request that fails on purpose](https://github.com/lisagh/screentwin-example/pull/1), or [add the check to your own project](#check-every-pull-request).
 
 Version 0.3.0 covers web pages at desktop and phone sizes, Android screens, iOS Simulator screens, screenshots and source code.
+
+## When to use it
+
+Use ScreenTwin when one product ships on more than one platform and you want to know if a shared color changed on only one of them. For example, the "Log in" button is blue on the web but still green in the Android app.
+
+You do not need to write your own script that takes screenshots, finds the matching buttons and compares their colors. ScreenTwin does that, and fails the pull request when they differ.
+
+Use something else to:
+
+- **Find any visual change on one platform:** use a visual regression tool. It usually compares a screen with its own earlier version. ScreenTwin compares two platforms with each other.
+- **Check layout, spacing, fonts or images:** ScreenTwin compares the colors of text and its background, and finds broken text such as "NaN".
+- **Check screens behind a sign-in in CI:** ScreenTwin never signs in. From the command line, it can read an app screen that you have already opened.
 
 ## Example
 
@@ -185,6 +197,32 @@ node cli/screentwin.js check "Home: https://example.com"
 - It never taps, types, signs in or submits forms on the pages and apps it checks.
 - Results stay in the folder you choose. The tool has no server, account, analytics or upload. When you use it through Claude Code or Codex, that assistant reads the results and may look at the screenshots.
 - It uses two packages from npm, pinned in `package-lock.json`: `playwright-core` to control Chrome and `pngjs` to read images.
+
+## Questions
+
+### How do I check that my website and mobile app use the same colors?
+
+Run ScreenTwin on the same screen of both. It finds the labels that appear on each side, measures their text and background colors, and lists the ones that differ. [Add it to your pull requests](#check-every-pull-request) or [run it from the command line](#use-it-from-the-command-line).
+
+### How is this different from sharing design tokens?
+
+Shared tokens are the source of the colors. ScreenTwin measures what users see on the screen. It catches a token that was not updated in one app, or a color that was written by hand.
+
+### Does it work with React Native, Flutter, Swift or Kotlin?
+
+It reads the finished screen, not the app's source code, so it does not depend on the framework. On Android it needs text that the system can report, which includes Flutter's descriptions. On iOS it reads the text from the screenshot.
+
+### Can it check dark mode?
+
+Yes, with `theme: dark`, if the site and the app follow the system setting.
+
+### What if the button text is different on each platform?
+
+List the two labels as a [pair](#labels-with-different-words).
+
+### Does it upload my screenshots?
+
+ScreenTwin has no server and uploads nothing. In GitHub Actions, the results are stored with your workflow run only if you keep the upload step.
 
 ## Limits
 
