@@ -333,3 +333,46 @@ test('labels with other words are compared when they are listed as a pair', () =
   assert.ok(!/"Sign in with Google" and/.test(out));
   assert.throws(() => readSettings('{"pairs": [["Log in"]]}'), /two labels/);
 });
+
+test('an icon read as an extra character does not stop a label from matching', () => {
+  const t = (text, fg = [20, 20, 20, 1]) => ({ text, fg, bg: [255, 255, 255, 1] });
+  const shot = (...text) => ({ recognised: true, text });
+  const names = (a, b, o) => compareLabels(a, b, o).map((l) => l.text);
+  assert.deepEqual(names(shot(t('4 Unpin')), shot(t('Unpin'))), ['Unpin']);
+  assert.deepEqual(names(shot(t('Search')), shot(t('Q Search'))), ['Search']);
+  assert.equal(compareLabels(shot(t('4 Unpin', [200, 0, 0, 1])), shot(t('Unpin')))[0].differs, true);
+  // Real first characters stay, and so does text that was not recognised from a picture.
+  assert.deepEqual(names(shot(t('2 items')), shot(t('3 items'))), []);
+  assert.deepEqual(names({ text: [t('4 Unpin')] }, { text: [t('Unpin')] }), []);
+  // A label that matches as it is wins.
+  assert.deepEqual(names(shot(t('Unpin'), t('4 Unpin', [200, 0, 0, 1])), shot(t('Unpin'))), ['Unpin']);
+  assert.deepEqual(names(shot(t('G Sign in with Google')), shot(t('Continue with Google')), { pairs: [['Sign in with Google', 'Continue with Google']] }), ['Sign in with Google / Continue with Google']);
+  assert.deepEqual(compareText(shot(t('4 Unpin'), t('Q')), shot(t('Unpin'))).onlyInA, ['Q']);
+});
+
+test('sharpened edges in a resized screenshot do not change the text colour', () => {
+  const png = new PNG({ width: 40, height: 20 });
+  for (let i = 0; i < 800; i++) {
+    const v = i < 21 ? 255 : i < 40 ? 241 : i < 56 ? 247 : i < 69 ? 246 : i < 80 ? 244 : 11;
+    png.data.set([v, v, v, 255], i * 4);
+  }
+  assert.deepEqual(readColors(png, { x: 0, y: 0, w: 40, h: 20 }).fg, [241, 241, 241, 1]);
+});
+
+test('compare reads screenshots directly, alone or next to a saved result', { skip: process.platform !== 'darwin' && 'needs macOS' }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'screentwin-test-'));
+  const cli = new URL('../cli/screentwin.js', import.meta.url).pathname;
+  const shot = async (name, color) => {
+    const page = join(dir, `${name}.html`);
+    writeFileSync(page, `<meta name="viewport" content="width=device-width"><body style="margin:40px;background:#fff;font:600 22px Arial"><p style="color:${color}">Get started now</p>`);
+    const r = await scan(pathToFileURL(page).href, { viewport: 'phone', screenshot: join(dir, name) });
+    writeFileSync(join(dir, `${name}.json`), JSON.stringify(r));
+    return join(dir, `${name}-0.png`);
+  };
+  const [blue, green] = [await shot('blue', '#1a4fa0'), await shot('green', '#1f6f43')];
+  const run = (...files) => JSON.parse(execFileSync(process.execPath, [cli, 'compare', ...files, '--json'], { encoding: 'utf8' }));
+  assert.equal(run(blue, green).different, 1);
+  assert.equal(run(blue, blue).different, 0);
+  assert.equal(run(join(dir, 'blue.json'), green).different, 1);
+  assert.throws(() => execFileSync(process.execPath, [cli, 'compare', blue, join(dir, 'none.png')], { stdio: 'pipe' }), /Cannot find/);
+});

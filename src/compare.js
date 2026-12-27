@@ -29,15 +29,27 @@ export function compareScans(a, b) {
 }
 
 const key = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''); // text recognition loses some spaces
+
+// Text recognition can read an icon as one extra character: a pin before "Unpin" becomes "4 Unpin".
+// Returns the label without that first character, or null if there is none.
+const withoutIcon = (scan, text) => {
+  const rest = scan.recognised && text.match(/^\s*[\p{L}\p{N}]\s+(.+)$/u)?.[1];
+  return rest && key(rest).length > 2 ? rest : null;
+};
+
 const BROKEN = /\b(NaN|undefined|null|Infinity|Invalid Date)\b|\[object \w+\]/;
 
 // Words seen on one side only. Often harmless (scrolling, dates, recognition), but it also shows missing or broken text.
 export function compareText(a, b) {
   const all = (scan) => [...new Map(scan.text.map((t) => [key(t.text), t.text])).entries()].filter(([k]) => k);
-  const only = (x, y) => { const joined = y.map(([k]) => k).join('|'); return x.filter(([k]) => !joined.includes(k)).map(([, text]) => text); };
+  const only = (scan, x, y) => {
+    const joined = y.map(([k]) => k).join('|');
+    const exact = new Set(y.map(([k]) => k));
+    return x.filter(([k, text]) => !joined.includes(k) && !exact.has(key(withoutIcon(scan, text) ?? ''))).map(([, text]) => text);
+  };
   const [ta, tb] = [all(a), all(b)];
   const broken = (scan) => scan.text.filter((t) => BROKEN.test(t.text)).map((t) => t.text);
-  return { onlyInA: only(ta, tb), onlyInB: only(tb, ta), broken: { a: broken(a), b: broken(b) } };
+  return { onlyInA: only(a, ta, tb), onlyInB: only(b, tb, ta), broken: { a: broken(a), b: broken(b) } };
 }
 
 // The strongest evidence: the same words, shown in visibly different colours.
@@ -54,10 +66,23 @@ export function compareLabels(a, b, { threshold = VISIBLE, accepted = [], pairs 
     }
     return m;
   };
+  // Drop a first character that may be an icon only when the rest is a label on the other side or in a
+  // pair, so "2 items" and "3 items" stay different labels.
+  const dropIcons = (scan, own, other) => {
+    const known = new Set([...other.keys(), ...pairs.flat().map(key)]);
+    const found = new Map();
+    for (const [k, ts] of own) {
+      const rest = withoutIcon(scan, ts[0].text);
+      const r = rest && key(rest);
+      if (r && !known.has(k) && known.has(r) && !own.has(r)) found.set(r, [...(found.get(r) ?? []), ...ts.map((t) => ({ ...t, text: rest }))]);
+    }
+    return new Map([...own, ...found]);
+  };
   const gap = (t, o) => Math.max(distance(t.fg, o.fg), distance(t.bg, o.bg));
   const look = (t) => ({ fg: toHex(t.fg), bg: toHex(t.bg) });
   const same = (x, y) => x.fg === y.fg && x.bg === y.bg;
-  const [first, other] = [group(a), group(b)];
+  const [ga, gb] = [group(a), group(b)];
+  const [first, other] = [dropIcons(a, ga, gb), dropIcons(b, gb, ga)];
   const match = (k, l, pair) => {
     const [t, o] = first.get(k).flatMap((x) => other.get(l).map((y) => [x, y])).sort((p, q) => gap(...p) - gap(...q))[0];
     const r = { text: pair ? `${t.text} / ${o.text}` : t.text, a: look(t), b: look(o), differs: gap(t, o) > threshold, ...(pair && { pair }) };

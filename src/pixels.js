@@ -21,7 +21,12 @@ export function readColors(png, { x, y, w, h }) {
   const far = top.map(([k, n]) => { const c = [...k.split(',').map(Number), 1]; return { c, n, d: distance(c, bg) }; });
   const max = Math.max(...far.filter((f) => f.n >= 3).map((f) => f.d));
   if (!(max > 3)) return null;
-  const fg = far.filter((f) => f.d > max * 0.9).sort((a, b) => b.n - a.n)[0].c;
+  // A resized screenshot has sharpened edges with a few pixels brighter or darker than the real text
+  // colour. So find the largest group of similar colours first, then its most common colour.
+  const strong = far.filter((f) => f.d > max * 0.9);
+  const groups = strong.map((f) => strong.filter((o) => distance(o.c, f.c) < 2));
+  const size = (g) => g.reduce((s, f) => s + f.n, 0);
+  const fg = groups.reduce((best, g) => (size(g) > size(best) ? g : best)).reduce((best, f) => (f.n > best.n ? f : best)).c;
   const v = [0, 1, 2].map((i) => fg[i] - bg[i]);
   const len = v.reduce((s, q) => s + q * q, 0);
   const explained = px.filter((c) => {

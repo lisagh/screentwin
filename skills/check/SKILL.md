@@ -54,6 +54,10 @@ Two web surfaces, such as a customer site and an admin site, can be compared wit
 
     screentwin compare <tmp>/web.json <tmp>/android.json --accepted <project>/.screentwin.json
 
+If the user already has a screenshot of each side, give both to `compare` directly (macOS only):
+
+    screentwin compare <ios.png> <android.png>
+
 Only labels with the same words are compared. If the same button has other words on each side, such as "Sign in with Google" and "Continue with Google", ask the user before you add the pair to `.screentwin.json`, then compare again:
 
     {"pairs": [["Sign in with Google", "Continue with Google"]]}

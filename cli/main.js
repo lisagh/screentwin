@@ -21,6 +21,12 @@ const settings = (file) => {
 };
 const theme = opts.theme || undefined;
 if (theme && !THEMES.includes(theme)) throw new Error(`theme must be light or dark, not "${theme}"`);
+// Compare takes saved results, screenshots, or one of each.
+const load = (file) => {
+  if (/\.json$/i.test(file)) return JSON.parse(readFileSync(file, 'utf8'));
+  if (!existsSync(file)) throw new Error(`Cannot find ${file}`);
+  try { return scanImages([file]); } catch (e) { throw new Error(`Cannot read ${file}: ${(e.stderr?.toString().trim() || e.message).split('\n').at(-1)}`); }
+};
 const pct = (n) => (n === null ? 'n/a' : `${Math.round(n * 100)}%`);
 
 if ((cmd === 'ios' || cmd === 'image') && pos.length) {
@@ -52,7 +58,7 @@ if ((cmd === 'ios' || cmd === 'image') && pos.length) {
   console.log(`${r.app ?? 'android'}: contrast ${r.contrast.failed} of ${r.contrast.measured} below WCAG AA, ${r.contrast.notMeasured} not measured`);
   for (const f of r.contrast.failures.slice(0, 8)) console.log(`    ${f.ratio}:1 (needs ${f.need}) ${f.fg} on ${f.bg}  "${f.text}"`);
 } else if (cmd === 'compare' && pos[1]) {
-  const [a, b] = pos.map((p) => JSON.parse(readFileSync(p, 'utf8')));
+  const [a, b] = pos.slice(0, 2).map(load);
   const { accepted, pairs } = settings(opts.accepted);
   const labels = compareLabels(a, b, { accepted, pairs });
   const words = compareText(a, b);
@@ -131,6 +137,6 @@ if ((cmd === 'ios' || cmd === 'image') && pos.length) {
   console.log(`${found.length} hard-coded colours outside token definitions`);
   for (const f of found.slice(0, 20)) console.log(`  ${f.file}:${f.line}  ${f.value}`);
 } else {
-  console.log('Usage:\n  screentwin scan <url> [--viewport desktop|phone] [--theme light|dark] [--out file.json] [--screenshot prefix]\n  screentwin capture <prefix> [--app package] [--device id]   (reads the Android screen that is open now)\n  screentwin android <prefix> ... [--app package] [--density 420] [--out file.json]\n  screentwin ios <prefix> [--device id] [--out file.json]   (reads the iOS Simulator screen that is open now)\n  screentwin image <shot.png> ... [--scale 3] [--out file.json]   (any screenshot, such as one from a real iPhone; macOS only)\n  screentwin compare <a.json> <b.json> [--accepted .screentwin.json] [--json]\n  screentwin report <Name=a.json,b.json> ... [--out report.html]\n  screentwin check "Name: <url> [second url | android[:link] | ios[:link]]" ... [--android-app app.apk] [--ios-app My.app] [--fail-on differences,broken-text,contrast|none] [--viewport desktop|phone] [--theme light|dark] [--accepted .screentwin.json] [--out folder]   (for CI; exits with 1 when a page fails)\n  screentwin source <dir> [--tokens file,file]\n  screentwin init [project] [--web url] [--android package] [--ios app] [--write]   (adds a rule for AI assistants; shows it first, writes only with --write)');
+  console.log('Usage:\n  screentwin scan <url> [--viewport desktop|phone] [--theme light|dark] [--out file.json] [--screenshot prefix]\n  screentwin capture <prefix> [--app package] [--device id]   (reads the Android screen that is open now)\n  screentwin android <prefix> ... [--app package] [--density 420] [--out file.json]\n  screentwin ios <prefix> [--device id] [--out file.json]   (reads the iOS Simulator screen that is open now)\n  screentwin image <shot.png> ... [--scale 3] [--out file.json]   (any screenshot, such as one from a real iPhone; macOS only)\n  screentwin compare <a.json|a.png> <b.json|b.png> [--accepted .screentwin.json] [--json]\n  screentwin report <Name=a.json,b.json> ... [--out report.html]\n  screentwin check "Name: <url> [second url | android[:link] | ios[:link]]" ... [--android-app app.apk] [--ios-app My.app] [--fail-on differences,broken-text,contrast|none] [--viewport desktop|phone] [--theme light|dark] [--accepted .screentwin.json] [--out folder]   (for CI; exits with 1 when a page fails)\n  screentwin source <dir> [--tokens file,file]\n  screentwin init [project] [--web url] [--android package] [--ios app] [--write]   (adds a rule for AI assistants; shows it first, writes only with --write)');
   process.exitCode = 1;
 }

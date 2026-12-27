@@ -25,7 +25,8 @@ export function scanImages(files, { platform = 'image', scale = 3, app, minConfi
         if (t.confidence < minConfidence || !/[\p{L}\p{N}]/u.test(t.text)) continue;
         const pad = Math.round(t.h * 0.15); // recognition boxes are tight, so take in a little background
         const c = readColors(png, { x: Math.round(t.x) - pad, y: Math.round(t.y) - pad, w: Math.round(t.w) + 2 * pad, h: Math.round(t.h) + 2 * pad });
-        text.push({ ...t, disabled: false, fg: c?.fg ?? null, bg: c?.bg ?? null, uncertain: c ? null : 'not a flat background', size: (t.h / scale) * 1.3, weight: 400, family: 'unknown' });
+        // An icon before the words is often read as a symbol, such as "$ Unpin". Leave it out.
+        text.push({ ...t, text: t.text.replace(/^[^\p{L}\p{N}]\s+/u, ''), disabled: false, fg: c?.fg ?? null, bg: c?.bg ?? null, uncertain: c ? null : 'not a flat background', size: (t.h / scale) * 1.3, weight: 400, family: 'unknown' });
       }
     });
   } finally { rmSync(dir, { recursive: true, force: true }); }

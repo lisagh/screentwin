@@ -175,9 +175,12 @@ node cli/screentwin.js capture results/home --app com.example.app
 node cli/screentwin.js android results/home --out results/android.json
 node cli/screentwin.js ios results/iphone --out results/ios.json
 node cli/screentwin.js image real-iphone.png --out results/ios.json
+node cli/screentwin.js compare iphone.png android.png
 node cli/screentwin.js source ./src --tokens theme.js
 node cli/screentwin.js check "Home: https://example.com"
 ```
+
+`compare` takes saved results, screenshots, or one of each, such as `compare results/phone.json iphone.png`. Reading screenshots needs a Mac.
 
 ## What it checks
 
@@ -232,7 +235,7 @@ ScreenTwin has no server and uploads nothing. In GitHub Actions, the results are
 - A phone-size browser is not a native app.
 - `theme` tells the page and the device which theme to use. A site or app that ignores that setting, or has its own switch, keeps its own colors.
 - On Android, colours come from the screenshot, text size is estimated, and screens that block screenshots cannot be measured.
-- iOS screens and other screenshots are read with Apple's on-device text recognition, so this part needs a Mac with Xcode's command line tools. Recognition can misread or merge words; those labels then do not match and are left out.
+- iOS screens and other screenshots are read with Apple's on-device text recognition, so this part needs a Mac with Xcode's command line tools. Recognition can misread or merge words; those labels then do not match and are left out. An icon read as one extra letter or number, such as "4 Unpin", is ignored when the other side has "Unpin".
 - iPhone screenshots are converted from Display P3 to sRGB before colours are read.
 - Compare matching screens. The overall percentages mean little when the two sides show different content; the label-by-label list is stronger evidence.
 - A difference is not always a mistake. Platforms have their own conventions.
