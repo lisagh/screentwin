@@ -41,7 +41,28 @@ export function readColors(png, { x, y, w, h }) {
     const t = Math.min(1, Math.max(0, v.reduce((s, q, i) => s + q * (c[i] - bg[i]), 0) / len));
     return Math.hypot(...[0, 1, 2].map((i) => c[i] - bg[i] - t * v[i])) < 24;
   }).length;
-  return explained / px.length > 0.97 ? { fg, bg } : null;
+  if (explained / px.length > 0.97) return { fg, bg };
+  const full = subpixelText(px, bg);
+  return full ? { fg: full, bg } : null;
+}
+
+// Windows and Linux often smooth text on ordinary screens with coloured edges: red, green and blue each get their own
+// share of the text colour. The full text colour is then the far end of all three channels, and some pixels must
+// really have it. The shares of one pixel cannot be far apart, which tells such text from coloured pictures.
+function subpixelText(px, bg) {
+  const count = [new Map(), new Map(), new Map()];
+  for (const c of px) for (const i of [0, 1, 2]) count[i].set(c[i], (count[i].get(c[i]) ?? 0) + 1);
+  const fg = [0, 1, 2].map((i) => [...count[i]].filter(([, n]) => n >= 3)
+    .reduce((far, [v]) => (Math.abs(v - bg[i]) > Math.abs(far - bg[i]) ? v : far), bg[i])).concat(1);
+  if (distance(fg, bg) < 10 || px.filter((c) => distance(c, fg) < 2).length < 3) return null;
+  const used = [0, 1, 2].filter((i) => Math.abs(fg[i] - bg[i]) > 24);
+  if (!used.length) return null;
+  const fits = px.filter((c) => {
+    if ([0, 1, 2].some((i) => !used.includes(i) && Math.abs(c[i] - bg[i]) > 28)) return false;
+    const share = used.map((i) => (c[i] - bg[i]) / (fg[i] - bg[i]));
+    return share.every((v, n) => v > -0.08 && v < 1.08 && (!n || Math.abs(v - share[n - 1]) < 0.4 * (used[n] - used[n - 1])));
+  }).length;
+  return fits / px.length > 0.97 ? fg : null;
 }
 
 // True when two screenshots show nearly the same picture. A changed clock or a new icon does not matter.

@@ -562,3 +562,16 @@ test('design: a page is compared with a design export, colours and text size', {
   assert.equal(spawnSync(process.execPath, [cli, 'compare', '--design', design, page('size', 'font-size:17px', ''), '--fail-on', 'differences'], { encoding: 'utf8' }).status, 1);
   assert.match(out, /text size: 3 labels compared, 1 different\n  DIFFERENT SIZE "Settings"  about [567]% larger/);
 });
+
+test('text with coloured edges, as on ordinary Windows and Linux screens, is measured', () => {
+  const box = { x: 0, y: 0, w: 40, h: 20 };
+  // One column of full colour with coloured edges, as the smoothing of a thin stem gives.
+  const stem = (fg, bg, shares) => image((x, y) => (y < 4 || y > 15 ? bg : bg.map((v, i) => Math.round(v + (fg[i] - v) * (shares[x % 8]?.[i] ?? 0)))));
+  const edges = [[0, 0.1, 0.4], [0.7, 0.95, 1], [1, 1, 1], [0.9, 0.6, 0.3], [0.05, 0, 0]];
+  for (const [fg, bg] of [[[69, 69, 69], [255, 255, 255]], [[4, 65, 113], [219, 234, 248]], [[255, 255, 255], [18, 39, 87]]]) {
+    const c = readColors(stem(fg, bg, edges), box);
+    assert.deepEqual([c?.fg.slice(0, 3), c?.bg.slice(0, 3)], [fg, bg]);
+  }
+  const red = [[1, 1, 1], [0, 1, 1], [0, 1, 1]]; // black with solid red next to it is two colours, not one label
+  assert.equal(readColors(stem([0, 0, 0], [255, 255, 255], red), box), null);
+});
