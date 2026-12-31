@@ -36,6 +36,9 @@ async function measured(read, limit = 60000) {
   }
 }
 
+// An installed app is named by its identifier, such as com.example.app. It has no slash, so it is not taken for a path.
+export const isAppId = (s) => /^[a-z][\w-]*(\.[\w-]+)+$/i.test(s);
+
 export const shellQuote = (s) => `'${s.replace(/'/g, "'\\''")}'`;
 
 function packageName(apk) {
@@ -46,11 +49,14 @@ function packageName(apk) {
 }
 
 // A device keeps its own light or dark setting unless a theme is asked for. The old setting comes back afterwards.
-export function androidDevice(apk, { theme } = {}) {
-  if (!existsSync(apk)) throw new Error(`There is no Android app at ${apk}`);
+// `source` is a built .apk to install, or the package name of an app that is already on the device.
+export function androidDevice(source, { theme } = {}) {
+  const built = existsSync(source);
+  if (!built && !isAppId(source)) throw new Error(`There is no Android app at ${source}`);
   const adb = findAdb();
-  const app = packageName(apk);
-  exec(adb, ['install', '-r', '-g', apk], 300000);
+  const app = built ? packageName(source) : source;
+  if (built) exec(adb, ['install', '-r', '-g', source], 300000);
+  else if (!exec(adb, ['shell', `pm list packages ${app}`]).toString().split(/\s+/).includes(`package:${app}`)) throw new Error(`There is no file ${source}, and no app with that package name on the Android device`);
   const night = (...value) => exec(adb, ['shell', 'cmd', 'uimode', 'night', ...value]).toString().match(/Night mode: (\w+)/)?.[1];
   const before = theme && night();
   if (theme) night(theme === 'dark' ? 'yes' : 'no');
@@ -83,10 +89,12 @@ export function pickIphone(list) {
   return phones.find((d) => d.state === 'Booted') ?? phones.sort((a, b) => b.version - a.version)[0];
 }
 
-export function iosDevice(path, { theme } = {}) {
+// `source` is a .app folder to install, or the bundle identifier of an app that is already on the Simulator.
+export function iosDevice(source, { theme } = {}) {
   if (process.platform !== 'darwin') throw new Error('Checking an iOS app needs a macOS runner, such as macos-latest.');
-  if (!existsSync(join(path, 'Info.plist'))) throw new Error(`There is no iOS Simulator app at ${path}. It must be a .app folder built for the Simulator.`);
-  const app = exec('plutil', ['-extract', 'CFBundleIdentifier', 'raw', '-o', '-', join(path, 'Info.plist')]).toString().trim();
+  const built = existsSync(join(source, 'Info.plist'));
+  if (!built && (existsSync(source) || !isAppId(source))) throw new Error(`There is no iOS Simulator app at ${source}. It must be a .app folder built for the Simulator.`);
+  const app = built ? exec('plutil', ['-extract', 'CFBundleIdentifier', 'raw', '-o', '-', join(source, 'Info.plist')]).toString().trim() : source;
   const sim = (...a) => exec('xcrun', ['simctl', ...a], 600000);
   const phone = pickIphone(JSON.parse(sim('list', 'devices', '-j')));
   if (!phone) throw new Error('No iPhone Simulator was found.');
@@ -109,7 +117,8 @@ export function iosDevice(path, { theme } = {}) {
   };
   try {
     sim('bootstatus', id, '-b');
-    sim('install', id, path);
+    if (built) sim('install', id, source);
+    else try { sim('get_app_container', id, app); } catch { throw new Error(`There is no app folder ${source}, and no app with that bundle identifier on the ${phone.name} Simulator`); }
     if (theme) { before = sim('ui', id, 'appearance').toString().trim(); sim('ui', id, 'appearance', theme); }
   } catch (e) { try { close(); } catch { /* the first problem matters more */ } throw e; }
   return {

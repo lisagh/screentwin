@@ -204,7 +204,25 @@ npx screentwin compare ios android
 
 It lists the differences on each screen, and the files that have no partner in the other folder. Folders inside the two folders are included.
 
-ScreenTwin does not tap through an app by itself. If your UI tests already open your screens, let them save the screenshots.
+If your UI tests already open your screens, let them save the screenshots. If your screens open with links, ScreenTwin can take them itself, as shown below.
+
+`compare` only lists what it finds. Add `--fail-on differences,broken-text` to make it exit with 1, for example in a script. It then also fails when a screen has no matching label or no partner.
+
+### Compare your iOS and Android apps by link
+
+Give each screen a name and the link that opens it in each app:
+
+```bash
+npx screentwin check "Login: ios:myapp://login android:myapp://login" "Account: ios:myapp://account android:myapp://account" --ios-app com.example.app --android-app com.example.app
+```
+
+It opens each screen in both apps, waits until it stops moving, compares the labels and exits with 1 when they differ. Without a link, `"Home: ios android"` opens the first screen.
+
+- It needs a Mac, an iPhone Simulator and a running Android emulator or connected phone.
+- `--ios-app` and `--android-app` take the identifier of an app that is already installed, or a built `.app` and `.apk` to install.
+- Both apps are shown in their light theme. Add `--theme dark` to check the dark one.
+- It closes and reopens the app but keeps its data. For a screen behind a sign-in, sign in by hand first.
+- This works from the command line. The GitHub Action compares a website with one app at a time.
 
 ### Compare a design with the finished page
 

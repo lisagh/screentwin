@@ -31,6 +31,14 @@ const load = (file) => {
   if (!existsSync(file)) throw new Error(`Cannot find ${file}`);
   try { return scanImages([file]); } catch (e) { throw new Error(`Cannot read ${file}: ${(e.stderr?.toString().trim() || e.message).split('\n').at(-1)}`); }
 };
+// With --fail-on, compare exits with 1 like check does. A screen that could not be compared always counts.
+const failOn = (input) => {
+  if (input === undefined) return null;
+  const rules = parseRules(input);
+  if (rules.includes('contrast')) throw new Error('compare can fail on differences and broken-text. For contrast, use check');
+  return rules;
+};
+const fails = (rules, { matched, different, broken }) => !matched || (rules.includes('differences') && different > 0) || (rules.includes('broken-text') && broken.a.length + broken.b.length > 0);
 const isFolder = (path) => existsSync(path) && statSync(path).isDirectory();
 const notMeasured = (xs) => `  not measured, check by eye: ${xs.map((w) => `"${w.slice(0, 60)}"`).join(', ')}`;
 const isUrl = (path) => /^(https?|file):\/\//i.test(path);
@@ -90,6 +98,7 @@ if ((cmd === 'ios' || cmd === 'image') && pos.length) {
   for (const f of r.contrast.failures.slice(0, 8)) console.log(`    ${f.ratio}:1 (needs ${f.need}) ${f.fg} on ${f.bg}  "${f.text}"`);
 } else if (cmd === 'compare' && !opts.design && pos[1] && pos.slice(0, 2).some(isFolder)) {
   if (!pos.slice(0, 2).every(isFolder)) throw new Error('Give compare two files or two folders, not one of each');
+  const rules = failOn(opts['fail-on']);
   const { accepted, pairs } = settings(opts.accepted);
   const files = pairFolders(pos[0], pos[1]);
   if (!files.pairs.length) throw new Error(`No file has the same name in ${pos[0]} and ${pos[1]}. Name both files of a screen the same, such as login.png`);
@@ -104,7 +113,7 @@ if ((cmd === 'ios' || cmd === 'image') && pos.length) {
       return { name, matched: labels.length, different: labels.filter((l) => l.differs && !l.accepted).length, labels, skipped, unmeasured, broken };
     } catch (e) { return { name, error: e.message.split('\n')[0] }; }
   });
-  if (screens.some((s) => s.error)) process.exitCode = 1;
+  if (screens.some((s) => s.error || (rules && fails(rules, s))) || (rules && files.onlyInA.length + files.onlyInB.length)) process.exitCode = 1;
   if (opts.json) console.log(JSON.stringify({ screens, onlyInA: files.onlyInA, onlyInB: files.onlyInB }, null, 1));
   else {
     for (const s of screens) {
@@ -124,6 +133,7 @@ if ((cmd === 'ios' || cmd === 'image') && pos.length) {
     console.log(`${screens.length} screens in both folders: ${count((s) => s.different || s.broken?.a.length || s.broken?.b.length)} with differences${none ? `, ${none} with no matching label` : ''}${unread ? `, ${unread} not read` : ''}${missed ? `. ${missed} labels could not be measured` : ''}`);
   }
 } else if (cmd === 'compare' && pos[1]) {
+  const rules = failOn(opts['fail-on']);
   const design = opts.design ? await loadDesign(pos) : null;
   const [a, b] = design ? [design.a, design.b] : pos.slice(0, 2).map(load);
   const { sizes, overall } = design?.scales.b ? compareSizes(a, b, design.scales) : { sizes: [], overall: null };
@@ -133,6 +143,8 @@ if ((cmd === 'ios' || cmd === 'image') && pos.length) {
   const labels = compareLabels(a, b, { accepted, pairs, skipped, unmeasured });
   const words = compareText(a, b);
   const r = compareScans(a, b);
+  const different = labels.filter((l) => l.differs && !l.accepted).length + sizes.filter((s) => s.differs).length;
+  if (rules && fails(rules, { matched: labels.length, different, broken: words.broken })) process.exitCode = 1;
   if (opts.json) console.log(JSON.stringify({ matched: labels.length, different: labels.filter((l) => l.differs && !l.accepted).length, labels, skipped, unmeasured, words, overall: r, ...(design && { sizes: design.scales.b ? sizes : null, allSizes: overall, notes: design.notes }) }, null, 1));
   else {
     for (const n of design?.notes ?? []) console.log(n);
@@ -175,13 +187,15 @@ if ((cmd === 'ios' || cmd === 'image') && pos.length) {
   const viewport = opts.viewport || undefined;
   if (viewport && !Object.hasOwn(VIEWPORTS, viewport)) throw new Error(`viewport must be desktop or phone, not "${viewport}"`);
   const apps = { android: opts['android-app'], ios: opts['ios-app'] };
-  for (const { name, app } of pages) if (app && !apps[app.platform]) throw new Error(`"${name}" needs ${app.platform}-app, the path of the built app`);
+  for (const page of pages) for (const { platform } of page.apps ?? []) if (!apps[platform]) throw new Error(`"${page.name}" needs ${platform}-app, the path of the built app or the identifier of an installed one`);
+  // Two devices can be set to different themes, which would make every label differ.
+  const deviceTheme = theme ?? (pages.some((p) => p.apps?.length === 2) ? 'light' : undefined);
   const { accepted, pairs } = settings(opts.accepted ?? '.screentwin.json');
   const out = opts.out ?? 'screentwin-results';
   mkdirSync(out, { recursive: true });
   const results = [];
   const devices = {};
-  const device = (platform) => (devices[platform] ??= { android: androidDevice, ios: iosDevice }[platform](apps[platform], { theme }));
+  const device = (platform) => (devices[platform] ??= { android: androidDevice, ios: iosDevice }[platform](apps[platform], { theme: deviceTheme }));
   try {
     for (const [i, page] of pages.entries()) {
       const two = sides(page, viewport);
@@ -219,6 +233,6 @@ if ((cmd === 'ios' || cmd === 'image') && pos.length) {
   console.log(`${found.length} hard-coded colours outside token definitions`);
   for (const f of found.slice(0, 20)) console.log(`  ${f.file}:${f.line}  ${f.value}`);
 } else {
-  console.log('Usage:\n  screentwin scan <url> [--viewport desktop|phone] [--theme light|dark] [--out file.json] [--screenshot prefix]\n  screentwin capture <prefix> [--app package] [--device id]   (reads the Android screen that is open now)\n  screentwin android <prefix> ... [--app package] [--density 420] [--out file.json]\n  screentwin ios <prefix> [--device id] [--out file.json]   (reads the iOS Simulator screen that is open now)\n  screentwin image <shot.png> ... [--scale 3] [--out file.json]   (any screenshot, such as one from a real iPhone; macOS only)\n  screentwin compare <a.json|a.png> <b.json|b.png> [--accepted .screentwin.json] [--json]\n  screentwin compare <folder> <folder> [--accepted .screentwin.json] [--json]   (compares the files that have the same name in both folders)\n  screentwin compare --design <design.png> <url|screenshot.png> [--scale 2] [--theme light|dark] [--screenshot prefix] [--json]   (a design export against the finished page or app; also checks text size)\n  screentwin report <Name=a.json,b.json> ... [--out report.html]\n  screentwin check "Name: <url> [second url | android[:link] | ios[:link]]" ... [--android-app app.apk] [--ios-app My.app] [--fail-on differences,broken-text,contrast|none] [--viewport desktop|phone] [--theme light|dark] [--accepted .screentwin.json] [--out folder]   (for CI; exits with 1 when a page fails)\n  screentwin source <dir> [--tokens file,file]\n  screentwin init [project] [--web url] [--android package] [--ios app] [--write]   (adds a rule for AI assistants; shows it first, writes only with --write)');
+  console.log('Usage:\n  screentwin scan <url> [--viewport desktop|phone] [--theme light|dark] [--out file.json] [--screenshot prefix]\n  screentwin capture <prefix> [--app package] [--device id]   (reads the Android screen that is open now)\n  screentwin android <prefix> ... [--app package] [--density 420] [--out file.json]\n  screentwin ios <prefix> [--device id] [--out file.json]   (reads the iOS Simulator screen that is open now)\n  screentwin image <shot.png> ... [--scale 3] [--out file.json]   (any screenshot, such as one from a real iPhone; macOS only)\n  screentwin compare <a.json|a.png> <b.json|b.png> [--accepted .screentwin.json] [--fail-on differences,broken-text|none] [--json]\n  screentwin compare <folder> <folder> [--accepted .screentwin.json] [--fail-on differences,broken-text|none] [--json]   (compares the files that have the same name in both folders)\n  screentwin compare --design <design.png> <url|screenshot.png> [--scale 2] [--theme light|dark] [--screenshot prefix] [--fail-on differences,broken-text|none] [--json]   (a design export against the finished page or app; also checks text size)\n  screentwin report <Name=a.json,b.json> ... [--out report.html]\n  screentwin check "Name: <url> [second url | android[:link] | ios[:link]]" ... [--android-app app.apk|package] [--ios-app My.app|bundle.id] [--fail-on differences,broken-text,contrast|none] [--viewport desktop|phone] [--theme light|dark] [--accepted .screentwin.json] [--out folder]   (for CI; exits with 1 when a page fails)\n  screentwin check "Name: ios[:link] android[:link]" ... --ios-app My.app|bundle.id --android-app app.apk|package   (opens the same screen in both apps and compares them; macOS only)\n  screentwin source <dir> [--tokens file,file]\n  screentwin init [project] [--web url] [--android package] [--ios app] [--write]   (adds a rule for AI assistants; shows it first, writes only with --write)');
   process.exitCode = 1;
 }

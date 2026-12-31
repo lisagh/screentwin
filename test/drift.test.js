@@ -13,7 +13,7 @@ import { compareColors, compareLabels, compareText, fontBase } from '../src/comp
 import { joinLines, scanImages } from '../src/image.js';
 import { scanSource } from '../src/source.js';
 import { planInit, writeInit } from '../src/init.js';
-import { pickIphone, shellQuote } from '../src/device.js';
+import { androidDevice, isAppId, pickIphone, shellQuote } from '../src/device.js';
 import { frontWindow } from '../src/capture.js';
 import { compareSizes, designScale, shotScale } from '../src/design.js';
 import { parsePages, parseRules, readSettings, sides, judge, markdown, annotation } from '../src/check.js';
@@ -273,12 +273,31 @@ test('text from a page cannot add Markdown, HTML or workflow commands', () => {
 
 test('check reads app screens and compares them with the phone size of the page', () => {
   const [first, link] = parsePages('Home: https://a.test/ android\nLogin: https://a.test/login ios:my-app://login?x=1');
-  assert.deepEqual(first.app, { platform: 'android', link: undefined });
-  assert.deepEqual(link.app, { platform: 'ios', link: 'my-app://login?x=1' });
+  assert.deepEqual(first.apps, [{ platform: 'android', link: undefined }]);
+  assert.deepEqual(link.apps, [{ platform: 'ios', link: 'my-app://login?x=1' }]);
   assert.deepEqual(sides(link).map((s) => [s.label, s.viewport]), [['web', 'phone'], ['iOS', undefined]]);
   assert.equal(sides(link, 'desktop')[0].viewport, 'desktop');
   assert.throws(() => parsePages('Login: https://a.test/ ios:https://a.test/login'), /Safari/);
   assert.throws(() => parsePages('Login: https://a.test/ windows'), /Cannot read/);
+});
+
+test('check compares the two apps with each other, in the order they are written', () => {
+  const [link, home, bare] = parsePages('Login: ios:my-app://login?x=1 android:my-app://login\nHome: android ios\nios:a://b android:a://b');
+  assert.deepEqual([link.name, link.urls, link.apps], ['Login', [], [{ platform: 'ios', link: 'my-app://login?x=1' }, { platform: 'android', link: 'my-app://login' }]]);
+  assert.deepEqual(sides(link).map((s) => s.label), ['iOS', 'Android']);
+  assert.deepEqual(sides(home).map((s) => [s.label, s.app.link]), [['Android', undefined], ['iOS', undefined]]);
+  assert.equal(bare.name, 'ios:a://b android:a://b');
+  assert.throws(() => parsePages('Login: ios:a://b ios:a://c'), /same platform twice/);
+  assert.throws(() => parsePages('Login: ios:https://a.test/ android:a://b'), /Safari/);
+  assert.throws(() => parsePages('Login: ios:a://b'), /Cannot read/);
+  const cli = new URL('../cli/screentwin.js', import.meta.url).pathname;
+  assert.match(spawnSync(process.execPath, [cli, 'check', 'Login: ios android', '--ios-app', 'com.example.app'], { encoding: 'utf8' }).stderr, /needs android-app/);
+});
+
+test('an installed app is named by its identifier, and a wrong path is not taken for one', () => {
+  assert.ok(isAppId('com.example.app') && isAppId('com.my-team.App2'));
+  for (const s of ['build/My.app', '/tmp/app.apk', 'app', 'a.b;reboot', 'a.b c', '']) assert.ok(!isAppId(s), s);
+  assert.throws(() => androidDevice('build/none.apk'), /There is no Android app at build\/none\.apk/);
 });
 
 test('a link cannot run commands on the Android device', () => {
@@ -455,6 +474,32 @@ test('two folders: files with the same name are compared, and nothing is left ou
   assert.match(run('ios', 'android').stderr, /two files for the screen "shot"/);
 });
 
+test('compare fails only when asked to, and then never passes a screen it did not compare', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'screentwin-test-'));
+  const cli = new URL('../cli/screentwin.js', import.meta.url).pathname;
+  const save = (path, text, fg = [26, 79, 160, 1]) => {
+    mkdirSync(join(dir, path, '..'), { recursive: true });
+    writeFileSync(join(dir, path), JSON.stringify({ text: [{ text, fg, bg: [255, 255, 255, 1] }], textColors: [], surfaces: [], fonts: [] }));
+  };
+  const status = (...args) => spawnSync(process.execPath, [cli, 'compare', ...args], { encoding: 'utf8', cwd: dir }).status;
+  save('a/login.json', 'Log in'); save('same/login.json', 'Log in'); save('other/login.json', 'Log in', [31, 111, 67, 1]); save('none/login.json', 'Hello');
+  save('more/login.json', 'Log in'); save('more/extra.json', 'Hi');
+  save('broken/login.json', 'NaN days'); save('broken2/login.json', 'NaN days');
+  const both = (x, y, ...more) => [status(x, y, ...more), status(`${x}/login.json`, `${y}/login.json`, ...more)];
+  const rule = ['--fail-on', 'differences,broken-text'];
+  assert.deepEqual(both('a', 'other'), [0, 0]); // as before, without the option
+  assert.deepEqual(both('a', 'same', ...rule), [0, 0]);
+  assert.deepEqual(both('a', 'other', ...rule), [1, 1]);
+  assert.deepEqual(both('a', 'other', '--fail-on', 'broken-text'), [0, 0]);
+  assert.deepEqual(both('broken', 'broken2', ...rule), [1, 1]);
+  assert.deepEqual(both('a', 'none', '--fail-on', 'none'), [1, 1]);
+  assert.equal(status('a', 'more', ...rule), 1);
+  assert.equal(status('a', 'other', ...rule, '--json'), 1);
+  writeFileSync(join(dir, 'ok.json'), JSON.stringify({ accepted: [{ text: 'Log in', reason: 'brand', a: { fg: '#1a4fa0', bg: '#ffffff' }, b: { fg: '#1f6f43', bg: '#ffffff' } }] }));
+  assert.deepEqual(both('a', 'other', ...rule, '--accepted', 'ok.json'), [0, 0]);
+  assert.match(spawnSync(process.execPath, [cli, 'compare', 'a', 'same', '--fail-on', 'contrast'], { encoding: 'utf8', cwd: dir }).stderr, /use check/);
+});
+
 test('a background with a gradient too faint to see is measured, a visible one is not', () => {
   const text = (x, y) => y > 5 && y < 14 && x % 5 === 0;
   const ramp = (step) => image((x, y) => (text(x, y) ? [47, 75, 82] : [240 + (x >> 2) % 5 * step, 250, 250]));
@@ -514,5 +559,6 @@ test('design: a page is compared with a design export, colours and text size', {
   const out = run(design, page('bad', 'font-size:17px', 'color:#c00'));
   assert.match(out, /at 400 x 1200/);
   assert.match(out, /DIFFERENT "Save changes"/);
+  assert.equal(spawnSync(process.execPath, [cli, 'compare', '--design', design, page('size', 'font-size:17px', ''), '--fail-on', 'differences'], { encoding: 'utf8' }).status, 1);
   assert.match(out, /text size: 3 labels compared, 1 different\n  DIFFERENT SIZE "Settings"  about [567]% larger/);
 });

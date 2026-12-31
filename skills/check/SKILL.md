@@ -25,6 +25,18 @@ Use a local or test address when there is one. Scanning only opens and scrolls p
 
 ## 3. Measure
 
+iOS app against Android app (macOS only): when the screens open with links, use one command. Do not write your own capture script; iOS can cover the app with a question that ends up in the screenshot, and this command avoids it.
+
+    screentwin check "Login: ios:myapp://login android:myapp://login" --ios-app <bundle id or .app> --android-app <package or .apk> --accepted <project>/.screentwin.json --out <tmp>/apps
+
+- Find the links in the project: `CFBundleURLSchemes` in `Info.plist`, `android:scheme` in `AndroidManifest.xml`, `scheme` in Expo's `app.json`, and the navigation or router setup for the paths. Do not guess a link. `"Home: ios android"` opens the first screen without one.
+- Start one Android emulator first. The command starts an iPhone Simulator if none is running. Prefer the identifier of an installed app; giving a file installs it, so ask first if that could replace a build the user is using.
+- It closes and reopens the app, which loses unsaved input. Tell the user if they have the app open.
+- Add `--theme dark` for the dark theme. Otherwise both apps are shown in light.
+- Exit code 1 means a difference, broken text or a screen that could not be compared. Read the lines to see which. Screenshots are in the `--out` folder; look at them before you trust a result. Then go to step 5.
+
+For other combinations, measure each side and compare in step 4.
+
 Website:
 
     screentwin scan <url> --viewport phone --out <tmp>/web.json --screenshot <tmp>/web
@@ -61,6 +73,8 @@ If the user already has a screenshot of each side, give both to `compare` direct
 For many screens, compare two folders. Both files of a screen need the same name, such as `ios/login.png` and `android/login.png`:
 
     screentwin compare <ios folder> <android folder>
+
+`compare` exits with 0 even when labels differ, so read its output. Add `--fail-on differences,broken-text` when a script or CI step must stop on a difference.
 
 Only labels with the same words are compared. If the same button has other words on each side, such as "Sign in with Google" and "Continue with Google", ask the user before you add the pair to `.screentwin.json`, then compare again:
 

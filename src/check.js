@@ -5,15 +5,31 @@ export const RULES = ['differences', 'broken-text', 'contrast'];
 // One page per line: "Login: https://example.com/login" compares its desktop and phone sizes.
 // A second address on the line compares the two sites instead. "android" or "ios" compares the page with
 // the first screen of the app, and "android:myapp://login" with the screen that link opens.
+// "ios:myapp://login android:myapp://login" compares the two apps with each other, without a web page.
+const APP = String.raw`(android|ios)(?::([a-z][\w+.-]*:\S+))?`;
+const WEB_LINE = new RegExp(String.raw`^(?:(.+?)\s*:\s+)?(https?:\/\/\S+)(?:\s+(?:(https?:\/\/\S+)|${APP}))?$`, 'i');
+const APPS_LINE = new RegExp(String.raw`^(?:(.+?)\s*:\s+)?${APP}\s+${APP}$`, 'i');
+
+function readApp(platform, link, line) {
+  const app = { platform: platform.toLowerCase(), link };
+  if (app.platform === 'ios' && /^https?:/i.test(link)) throw new Error(`"${line}" opens a web address on iOS, which would open Safari. Use the app's own scheme, such as ios:myapp://login.`);
+  return app;
+}
+
 export function parsePages(input) {
   const lines = input.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
   if (!lines.length) throw new Error('No pages to check. Add a line such as "Login: https://example.com/login".');
   return lines.map((line) => {
-    const m = line.match(/^(?:(.+?)\s*:\s+)?(https?:\/\/\S+)(?:\s+(?:(https?:\/\/\S+)|(android|ios)(?::([a-z][\w+.-]*:\S+))?))?$/i);
+    const two = line.match(APPS_LINE);
+    if (two) {
+      const apps = [readApp(two[2], two[3], line), readApp(two[4], two[5], line)];
+      if (apps[0].platform === apps[1].platform) throw new Error(`"${line}" names the same platform twice. Write one "ios" and one "android".`);
+      return { name: two[1] ?? line, urls: [], apps };
+    }
+    const m = line.match(WEB_LINE);
     if (!m) throw new Error(`Cannot read this line: "${line}". Write it as "Login: https://example.com/login".`);
-    const app = m[4] && { platform: m[4].toLowerCase(), link: m[5] };
-    if (app?.platform === 'ios' && /^https?:/i.test(app.link)) throw new Error(`"${line}" opens a web address on iOS, which would open Safari. Use the app's own scheme, such as ios:myapp://login.`);
-    return { name: m[1] ?? m[2], urls: m[3] ? [m[2], m[3]] : [m[2]], ...(app && { app }) };
+    const apps = m[4] && [readApp(m[4], m[5], line)];
+    return { name: m[1] ?? m[2], urls: m[3] ? [m[2], m[3]] : [m[2]], ...(apps && { apps }) };
   });
 }
 
@@ -34,8 +50,8 @@ export function readSettings(text) {
 }
 
 // The two scans a page needs.
-export function sides({ urls, app }, viewport = app ? 'phone' : 'desktop') {
-  if (app) return [{ label: 'web', url: urls[0], viewport }, { label: app.platform === 'ios' ? 'iOS' : 'Android', app }];
+export function sides({ urls, apps }, viewport = apps ? 'phone' : 'desktop') {
+  if (apps) return [...urls.map((url) => ({ label: 'web', url, viewport })), ...apps.map((app) => ({ label: app.platform === 'ios' ? 'iOS' : 'Android', app }))];
   return urls.length === 2
     ? urls.map((url, i) => ({ label: i ? 'second site' : 'first site', url, viewport }))
     : ['desktop', 'phone'].map((v) => ({ label: v, url: urls[0], viewport: v }));
