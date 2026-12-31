@@ -6,7 +6,7 @@ ScreenTwin is a free, open-source tool that checks whether your website and your
 
 This is a real result: a pull request changed the brand color, but one phone style still had the old one. [See the pull request that fails on purpose](https://github.com/lisagh/screentwin-example/pull/1), or [add the check to your own project](#check-every-pull-request).
 
-Version 0.6.0 covers web pages at desktop and phone sizes, Android screens, iOS Simulator screens, screenshots and source code.
+Version 0.7.0 covers web pages at desktop and phone sizes, Android screens, iOS Simulator screens, screenshots and source code.
 
 ## When to use it
 
@@ -83,7 +83,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: npm ci
       - run: npm start &
-      - uses: lisagh/screentwin@v0.6.0
+      - uses: lisagh/screentwin@v0.7.0
         with:
           pages: |
             Home: http://localhost:3000/
@@ -107,7 +107,7 @@ These two jobs go in the same workflow file. Change the build steps to match you
     steps:
       - uses: actions/checkout@v7
       - run: ./gradlew assembleDebug
-      - uses: lisagh/screentwin@v0.6.0
+      - uses: lisagh/screentwin@v0.7.0
         with:
           android-app: app/build/outputs/apk/debug/app-debug.apk
           pages: |
@@ -117,7 +117,7 @@ These two jobs go in the same workflow file. Change the build steps to match you
     steps:
       - uses: actions/checkout@v7
       - run: xcodebuild -scheme MyApp -sdk iphonesimulator -derivedDataPath build build
-      - uses: lisagh/screentwin@v0.6.0
+      - uses: lisagh/screentwin@v0.7.0
         with:
           ios-app: build/Build/Products/Debug-iphonesimulator/MyApp.app
           pages: |

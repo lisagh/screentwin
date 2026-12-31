@@ -1,6 +1,6 @@
 {
   "name": "screentwin",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Checks whether your website and your iOS and Android apps show the same labels in the same colors. Compares pages, app screens and screenshots.",
   "keywords": [
     "design-system",
